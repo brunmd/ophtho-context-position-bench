@@ -24,7 +24,7 @@
 
 \bibitem{parikh2020confusions} R. Parikh, V. Palmer, A. Kumar, J. W. Simon. Surgical confusions in ophthalmology: description, analysis, and prevention of errors from 2006 through 2017. \emph{Ophthalmology}, 127(3):296--302, 2020. doi:10.1016/j.ophtha.2019.07.013.
 
-\bibitem{kreso2025errors} A. Kreso et al. Can open-source large language models detect medical errors in real-world ophthalmology reports? \emph{AI}, 6(11):297, 2025. doi:10.3390/ai6110297.
+\bibitem{kreso2025errors} A. Kreso, B. Jaksic, F. Rada, Z. Boban, D. Batistic, D. Okmazic, L. Veldic, I. Luksic, L. Znaor, S. Glumac, J. Bozic, J. Vrdoljak. Can open-source large language models detect medical errors in real-world ophthalmology reports? \emph{AI}, 6(11):297, 2025. doi:10.3390/ai6110297.
 
 \bibitem{gao2024insights} M. Gao, T. Lu, K. Yu, A. Byerly, D. Khashabi. Insights into LLM long-context failures: when transformers know but don't tell. In \emph{Findings of the Association for Computational Linguistics: EMNLP 2024}, pages 7611--7625, 2024. doi:10.18653/v1/2024.findings-emnlp.447.
 
@@ -70,7 +70,9 @@
 
 \bibitem{grzybowski2020retinal} A. Grzybowski, P. Kanclerz, R. Tuuminen. Multifocal intraocular lenses and retinal diseases. \emph{Graefe's Archive for Clinical and Experimental Ophthalmology}, 258(4):805--813, 2020. doi:10.1007/s00417-020-04603-0.
 
-\bibitem{ollama2026types} Ollama. Request types of the API (\texttt{api/types.go}, options \texttt{truncate} and \texttt{shift}) and their defaults (\texttt{server/routes.go}). \url{https://github.com/ollama/ollama}, main branch, accessed 1 December 2026.
+\bibitem{montesmico2007tearfilm} R. Mont\'es-Mic\'o. Role of the tear film in the optical quality of the human eye. \emph{Journal of Cataract and Refractive Surgery}, 33(9):1631--1635, 2007. doi:10.1016/j.jcrs.2007.06.019.
+
+\bibitem{ollama2026types} Ollama. Request types of the API (\texttt{api/types.go}, options \texttt{truncate} and \texttt{shift}) and their defaults (\texttt{server/routes.go}). \url{https://github.com/ollama/ollama}, main branch at commit \texttt{97e8beb}, accessed 1 December 2026.
 
 \bibitem{ollama2026issue} Ollama issue 14259. Chat history and embedding truncation happens silently with no user-visible indication. \url{https://github.com/ollama/ollama/issues/14259}, opened 14 February 2026, accessed 1 December 2026.
 
