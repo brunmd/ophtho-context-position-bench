@@ -1,0 +1,23 @@
+\begin{tabular}{@{}lllr@{}}
+\toprule
+Model & Condition & Wrong answer classified as & Errors / calls \\
+\midrule
+Qwen3.6-35B-A3B & G-isolated, 32K, end & Started after the date & 1/50 \\
+Qwen3.6-35B-A3B & G-isolated, 128K, end & Started after the date & 1/50 \\
+Qwen3.6-35B-A3B & G-dispersed, 32K, end & Started after the date & 9/50 \\
+Qwen3.6-35B-A3B & G-dispersed, 32K, end & Previous right-eye drop & 4/50 \\
+Qwen3.6-35B-A3B & G-dispersed, 32K, end & Right-eye drop used earlier and later & 2/50 \\
+Qwen3.6-35B-A3B & G-dispersed, 32K, end & Older right-eye drop & 1/50 \\
+Qwen3.6-35B-A3B & G-dispersed, 32K, start & Started after the date & 5/50 \\
+Qwen3.6-35B-A3B & G-dispersed, 32K, start & Right-eye drop used earlier and later & 5/50 \\
+Qwen3.6-35B-A3B & G-dispersed, 32K, start & Previous right-eye drop & 3/50 \\
+Qwen3.6-35B-A3B & G-explicit, 32K, end & Started after the date & 9/50 \\
+Qwen3.6-35B-A3B & G-explicit, 32K, end & Previous right-eye drop & 7/50 \\
+Qwen3.6-35B-A3B & G-explicit, 32K, end & Right-eye drop used earlier and later & 2/50 \\
+Qwen3.6-35B-A3B & G-explicit, 32K, end & Wrong eye & 1/50 \\
+Qwen3.6-35B-A3B & G-explicit, 32K, start & Started after the date & 8/50 \\
+Qwen3.6-35B-A3B & G-explicit, 32K, start & Later right-eye drop & 5/50 \\
+Qwen3.6-35B-A3B & G-explicit, 32K, start & Previous right-eye drop & 2/50 \\
+Qwen3.6-35B-A3B & G-explicit, 32K, start & Right-eye drop used earlier and later & 2/50 \\
+\bottomrule
+\end{tabular}

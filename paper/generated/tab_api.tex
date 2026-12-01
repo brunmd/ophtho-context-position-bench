@@ -1,0 +1,16 @@
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{Glaucoma drops, dispersed} & \multicolumn{3}{c}{Cataract checklist} & & & Output \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Model & 32K, end & 32K, start & 128K, end & standard, end & dense, end & dense, start & Total & Seeds & tokens \\
+\midrule
+Claude Fable 5.2 & 40/40 & -- & -- & -- & 10/10 & -- & 50/50 & 10 & 242 \\
+Claude Opus 5.5 & 40/40 & -- & 14/14$^\dagger$ & 10/10 & 10/10 & -- & 74/74 & 12 & 170 \\
+Claude Sonnet 5 & 40/40 & 39/40 & -- & -- & 40/40 & -- & 119/120 & 16 & 115 \\
+Claude Haiku 5.5 & 40/40 & 40/40 & 11/12$^\dagger$ & -- & 40/40 & 30/30$^\dagger$ & 161/162 & 16 & 506 \\
+GPT-6.2 Astra & 40/40 & -- & -- & -- & 10/10 & -- & 50/50 & 10 & 12 \\
+GPT-6.2 Sol & 26/26$^\dagger$ & -- & -- & -- & 27/27$^\dagger$ & -- & 53/53 & 12 & 14 \\
+\midrule
+All models & 226/226 & 79/80 & 25/26 & 10/10 & 137/137 & 30/30 & 507/509 & & \\
+\bottomrule
+\end{tabular}

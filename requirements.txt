@@ -1,0 +1,4 @@
+matplotlib==3.10.*
+# only for scripts/piloto_api.py:
+# anthropic
+# openai

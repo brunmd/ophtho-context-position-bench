@@ -1,0 +1,15 @@
+\begin{tabular}{@{}lrlrrlc@{}}
+\toprule
+Model & \texttt{num\_ctx} & Position & Tokens expected & Tokens processed & Runtime response & Correct \\
+\midrule
+Qwen3.6-35B-A3B & 24,576 & 5\% & 31,188 & 12,290 & HTTP 200, no warning & 0/2 \\
+Qwen3.6-35B-A3B & 24,576 & 50\% & 31,188 & 12,290 & HTTP 200, no warning & 0/2 \\
+Qwen3.6-35B-A3B & 24,576 & 95\% & 31,188 & 12,290 & HTTP 200, no warning & 2/2 \\
+Qwen3.6-35B-A3B & 51,200 & 5\% & 31,188 & 31,009--31,306 & HTTP 200, no warning & 2/2 \\
+Qwen3.6-35B-A3B & 51,200 & 50\% & 31,188 & 31,009--31,306 & HTTP 200, no warning & 2/2 \\
+Qwen3.6-35B-A3B & 51,200 & 95\% & 31,188 & 31,009--31,306 & HTTP 200, no warning & 2/2 \\
+Qwen3.8-27B & 24,576 & 5\% & -- & -- & HTTP 400, explicit error & no answer \\
+Qwen3.8-27B & 24,576 & 50\% & -- & -- & HTTP 400, explicit error & no answer \\
+Qwen3.8-27B & 24,576 & 95\% & -- & -- & HTTP 400, explicit error & no answer \\
+\bottomrule
+\end{tabular}

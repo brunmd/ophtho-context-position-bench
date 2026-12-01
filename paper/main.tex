@@ -1,0 +1,449 @@
+\documentclass[11pt]{article}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{mathptmx}
+\renewcommand{\ttdefault}{lmtt}
+\usepackage[margin=1in]{geometry}
+\usepackage{amsmath}
+\usepackage{booktabs}
+\usepackage{graphicx}
+\usepackage{microtype}
+\usepackage{caption}
+\usepackage{array}
+\usepackage{float}
+\usepackage{url}
+\usepackage[hidelinks]{hyperref}
+\hypersetup{pdftitle={Position of Evidence in Long Patient-Clinician Message Histories: Design and Pilot of a Controlled Test in Ophthalmology}, pdfauthor={Bruno Miolo}}
+\captionsetup{font=small,labelfont=bf}
+\setlength{\parskip}{0.35em}
+\frenchspacing
+
+\input{generated/numbers}
+\newcommand{\repourl}{https://github.com/brunmd/ophtho-context-position-bench}
+
+\title{Position of Evidence in Long Patient--Clinician Message Histories:\\ Design and Pilot of a Controlled Test in Ophthalmology}
+\author{Bruno Miolo, MD, MSc\\[2pt]
+{\small Ophthalmic surgeon and software engineer. MSc, Universidade Federal de S\~ao Paulo (UNIFESP), Brazil}\\
+{\small ORCID: \href{https://orcid.org/0000-0002-7917-0306}{0000-0002-7917-0306}}}
+\date{1 December 2026}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+\noindent Language models are now asked to read long message histories between patients and clinicians, where the fact that settles a question can sit anywhere. Earlier work reported lower accuracy when evidence lies in the middle of a long context. I found no study that moved a clinical fact through an otherwise identical message history, and designed one in ophthalmology. A decisive block of messages is placed at 5, 25, 50, 75 or 95\% of a year-long history of 32K to 128K nominal tokens (\tokMin{}K to \tokMax{}K as counted by each model), the question comes at the end or at the start, answers are computed by a solver, and grading uses no language-model judge. Two tasks are covered: which glaucoma drop the right eye was on at a given date, and which items of a benchmark-defined checklist for diffractive intraocular lenses are present. In this exploratory pilot, six commercial models (Claude Fable 5.2, Opus 5.5, Sonnet 5, Haiku 5.5; GPT-6.2 Astra, Sol) answered \apiCorrect{} of \apiCalls{} calls correctly, too few errors to assess any effect of position. One position curve was an artefact: with the context window set too small, a local runtime silently processed \truncTokMax{} of about \truncExpected{} prompt tokens, and the model failed at 5\% and 50\% and succeeded at 95\%. A 4-bit local model (Qwen3.6-35B-A3B) was at ceiling while drug names appeared only in the decisive block and fell to \pctLocalMin--\pctLocalMax\% when other medication changes were added, with or without an ambiguity that a review found in the answer key. With the question at the start and the unambiguous wording, its accuracy depended on position (\edgeFirstLow{} of 20 correct at 5\%, \edgeFirstHigh{} of 20 at 95\%, over a first run and a replication on new cases), with no such pattern when the question came at the end. It scored \pctCatStd\% on the checklist. A control with 4K-token histories gave similar failure rates, so most of its errors do not require a long context. Code and raw responses are public.
+\end{abstract}
+
+\section{Introduction}
+
+A glaucoma patient followed for years leaves a long written trail: appointment changes, pressure readings, questions about other medicines, and, scattered among them, the messages in which a drop was started, switched, or prescribed and never picked up at the pharmacy. Treatment is set eye by eye. The target pressure is estimated separately for each eye of every patient~\cite{egs2021guidelines}, so the two eyes can be on different drops, and each regimen changes on its own dates. The record of those changes is fragile. In a study of 3,548 newly diagnosed patients, no pharmacy claim was found for the first glaucoma prescription of 31.9\%~\cite{menino2023initial}. In one clinic, 40\% of glaucoma patients did not report their own regimen with full accuracy~\cite{kharod2006written}, and in another the medication list of the electronic record disagreed with the physician's note in 40 of 200 charts~\cite{bacon2016emr}. A clinician who asks ``what was the right eye on when that pressure was measured?'' is asking for a state that has to be rebuilt from messages written months apart. The same holds before cataract surgery, where the choice of an intraocular lens rests on several exams of the eye to be operated. Tear hyperosmolarity was associated with less repeatable keratometry and with significant differences in the calculated lens power~\cite{epitropoulos2015osmolarity}, and patients with dry eye may need the ocular surface stabilised before the measurements are repeated~\cite{biela2023dryeye}.
+
+Language models with context windows of hundreds of thousands of tokens can read such a history in one pass. Whether a model uses a fact equally well wherever it sits is less clear. Liu et al.\ showed that models answered worse when the relevant document sat in the middle of the context than at its start or end, the effect now called ``lost in the middle''~\cite{liu2024lost}. Later work found that the effect depends on how much of the context window is filled~\cite{veseli2025positional}, and an audit of 11 long-context benchmarks found none that jointly controls the position of the task, the filler content and the context length~\cite{zhang2026positional}.
+
+For clinical text the evidence is thinner. Medical long-context benchmarks have placed needles at fixed depths of medical books and guidelines~\cite{fan2025medodyssey} or asked questions over long clinical documents~\cite{adams2025longhealth}, and recent work on long medical conversations analyses where the evidence happens to be, without moving it (Section~\ref{sec:related}). I found no earlier study that moves a given clinical fact through an otherwise identical patient--clinician history, and none on long context in ophthalmology, where laterality is part of almost every fact (searches of arXiv, PubMed, Europe PMC and the ACL Anthology on 1 December 2026). In a review of 143 surgical confusions in ophthalmology from 2006 through 2017, 95 (66.4\%) were incorrect implants in cataract surgery, and incorrect lens orders or calculations before surgery were the second most common cause~\cite{parikh2020confusions}. Laterality inconsistencies were one of the error categories that ophthalmologists seeded into real notes to test whether language models detect them~\cite{kreso2025errors}.
+
+This paper reports a controlled test of position in such histories. It is a pilot. The design is controlled, but conditions have between 2 and 20 base cases, they were added as results came in, and nothing was preregistered. The paper contributes:
+
+\begin{enumerate}
+\item A design for chronological clinical message histories in which one decisive block is moved to five depths of an otherwise identical history, the question is placed at the end or at the start, and the answer is computed by a solver (Section~\ref{sec:design}). Two ophthalmology tasks are implemented: glaucoma medication state per eye, and a pre-operative checklist for diffractive intraocular lenses.
+\item Results for six commercial models and two local models, with a short-context control (Section~\ref{sec:results}). The commercial models made \apiErrors{} errors in \apiCalls{} calls, which leaves nothing to analyse by position. One local model failed often once the history held competing events, and failed about as often in a 4K-token history. In one arrangement it also showed a position pattern, which is reported with a replication on new cases. The section also covers two flaws that a review found in the first answer key and what changes when the first is removed.
+\item A reproducible account of a silent truncation in a widely used local runtime, which by itself produces a position curve, and a one-line setting that prevents it (Section~\ref{sec:trunc}).
+\end{enumerate}
+
+\section{Related work}
+\label{sec:related}
+
+\paragraph{Position effects in long contexts.} Liu et al.\ found that accuracy was highest when the relevant information was at the beginning or the end of the input and fell when it was in the middle, also in models built for long contexts; placing the query both before and after the documents helped on a synthetic key--value task and changed little in multi-document question answering~\cite{liu2024lost}. Veseli et al.\ showed that the effect is strongest while the input fills up to half of the context window; beyond that the advantage of the beginning weakens and the advantage of the end remains~\cite{veseli2025positional}. Probing work describes models that encode where the target is and still fail to use it in the answer~\cite{gao2024insights}, and a technical report on 18 models describes performance as increasingly unreliable as the input grows~\cite{hong2025contextrot}. Two papers bear directly on the design used here. NoLiMa extends the needle test with questions that share minimal wording with the needle, which then has to be located by inference~\cite{modarressi2025nolima}. Zhang et al.\ audited 11 long-context benchmarks and found none that jointly controls task position, filler content and context length~\cite{zhang2026positional}.
+
+\paragraph{Clinical long-context evaluation.} Table~\ref{tab:related} places this study among its neighbours. MedOdyssey inserts needles at five depths of medical books and guidelines, up to 200K tokens~\cite{fan2025medodyssey}. LongHealth asks questions over long clinical documents and shuffles a patient's documents between repetitions~\cite{adams2025longhealth}. Basu located clinician-written reference answers in the event streams of electronic health records and related accuracy to their natural temporal position, reporting a gap of 21.9 percentage points between the best and the worst decile~\cite{basu2026inhibitory}. For dialogue, MedLoCoMo provides 100 synthetic doctor--patient timelines that average 74,512 tokens~\cite{zhang2026medlocomo}. On that benchmark, Akinrele et al.\ analysed accuracy against the distance between the supporting evidence and the end of the history, as it naturally occurs~\cite{akinrele2026horizons}. ClinTraceBench compares eight ways of representing the history of dialogues derived from health records, with event-level provenance~\cite{wang2026clintracebench}, and MedMT-Bench tests instruction following over medical conversations of 22 rounds on average~\cite{yang2026medmtbench}. None of these moves a given fact through a fixed dialogue.
+
+\begin{table}[!htb]
+\centering\small
+\begin{tabular}{@{}p{3.6cm}p{5.4cm}p{6.2cm}@{}}
+\toprule
+Work & Material & How the position of the evidence enters \\
+\midrule
+Liu et al.~\cite{liu2024lost} & General-domain documents; key--value pairs & Manipulated; query also placed before and after the context \\
+MedOdyssey~\cite{fan2025medodyssey} & Medical books and guidelines, up to 200K tokens & Manipulated: needle at 0, 25, 50, 75, 100\% depth \\
+LongHealth~\cite{adams2025longhealth} & Long clinical documents & Document order shuffled \\
+Basu~\cite{basu2026inhibitory} & Health-record event streams & Observed (natural temporal position) \\
+MedLoCoMo~\cite{zhang2026medlocomo} & Synthetic doctor--patient dialogues, 74.5K tokens on average & Not analysed \\
+Akinrele et al.~\cite{akinrele2026horizons} & MedLoCoMo dialogues & Observed (distance from the end of the history) \\
+ClinTraceBench~\cite{wang2026clintracebench} & Dialogues derived from health records & Not manipulated by depth (history representations compared) \\
+This study & Synthetic patient--clinician message histories in ophthalmology, 26K to 144K tokens & Manipulated: one block at five depths of identical text; question at the end or at the start \\
+\bottomrule
+\end{tabular}
+\caption{Neighbouring studies. ``Manipulated'' means that the same evidence is placed at chosen depths; ``observed'' means that accuracy is related to where the evidence happens to be.}
+\label{tab:related}
+\end{table}
+
+\paragraph{Ophthalmology.} Language-model benchmarks in ophthalmology use short questions or images: expert-reviewed multiple-choice items~\cite{srinivasan2025belo}, board-style questions~\cite{antaki2025gpt5}, a Chinese benchmark organised by clinical workflow~\cite{zhou2025ophthbench} and multimodal sets~\cite{qin2026lmod}. I found none that varies context length or the position of the evidence.
+
+The present study differs from these in that it manipulates the position of one clinical fact inside an otherwise identical message history.
+
+\section{Design of the test}
+\label{sec:design}
+
+\subsection{One decisive block, five positions, identical text}
+
+Each base case is a message history between a patient, an ophthalmologist and the clinic, written in English, covering about one year. It is made of short \emph{filler} exchanges that do not bear on the question (appointments, systemic medicines, visual symptoms, test reminders) and one \emph{decisive block} that contains the answer together with distractors. A case is rendered in five variants that differ only in where the block is inserted: at 5, 25, 50, 75 or 95\% of the characters of the history (Figure~\ref{fig:design}). The filler exchanges and their order are the same in all five.
+
+Clinical messages carry dates, and a model can use them. To keep the history chronological at every position without changing the block, the first message of the block is always dated 3 June 2026, 09:00, and all other messages are spaced evenly so that the whole history spans 360 days. Moving the block therefore slides the calendar of the filler messages. The block keeps its dates and the question keeps its reference date. Everything that precedes the block in the text is earlier in time, and everything that follows it is later.
+
+The question is placed at the end (after the history) or at the start (before it). With the question at the end, the absolute position of the block and its distance to the question are confounded, since a block at 95\% is also the one closest to the question. Asking the question at the start reverses the distance while keeping the position. Liu et al.\ placed the query both before and after the documents~\cite{liu2024lost}. A variant with the question on both sides is implemented and was not run in this pilot.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.95\textwidth]{figures/fig_design.pdf}
+\caption{Design. The same history is rendered with the decisive block at five depths. Dates are anchored on the block, so the text stays chronological at every position.}
+\label{fig:design}
+\end{figure}
+
+\subsection{Glaucoma task: the drop in use in the right eye}
+
+The question is: \emph{``Which glaucoma eye drop was the patient using in the RIGHT eye on [date]? Answer only with JSON: \{"drug": "<generic name>"\}''}. Four of twelve generic glaucoma drugs are drawn for each case and assigned to four events of the block:
+
+\begin{itemize}
+\item[E1] The doctor starts drug A in the right eye and the patient confirms having started it. This is the answer.
+\item[E2] The left eye is switched to drug B (laterality distractor).
+\item[E3] Drug C is prescribed for the right eye, the pharmacy cannot supply it, and the doctor tells the patient not to start it (prescribed, never started).
+\item[E4] The right eye is switched to drug D. The question date is the day before E4 (change after the date).
+\end{itemize}
+
+One filler exchange separates consecutive events. A state changes only when the patient confirms having started a drop. A prescription alone does not change it. The three distractors correspond to errors that matter in clinic: acting on the other eye's regimen, on a prescription that was never filled~\cite{menino2023initial}, or on a change that had not yet happened.
+
+\subsection{Cataract task: a checklist for diffractive lenses}
+
+Presbyopia-correcting diffractive lenses divide the incoming light between foci, which can lower contrast sensitivity and cause photic phenomena~\cite{shen2017trifocal}. In a Cochrane review, haloes were reported about three and a half times as often with multifocal as with monofocal lenses (risk ratio 3.58, 95\% CI 1.99 to 6.46)~\cite{desilva2016multifocal}. The list of eyes in which such lenses are used with caution is long~\cite{bragamele2014multifocal}. Three items of that list are measured before surgery. Eyes with significant corneal higher-order aberrations are poor candidates~\cite{goto2021topography}. Chord mu is the distance, in the corneal plane, between the centre of the entrance pupil and the coaxially sighted corneal light reflex, and serves as the measurable stand-in for angle kappa. Values above about 0.6~mm have been associated with more photic phenomena, and the value moves with pupil size~\cite{shouchane2023chordmu}. A study of 26,470 eyes nevertheless concluded that angle kappa alone cannot decide candidacy~\cite{wallerstein2023kappa}, and a recent review found no consistent effect on visual and refractive outcomes and conflicting reports on visual disturbances~\cite{kohnen2026kappa}. Multifocal lenses are often discouraged in eyes with age-related macular degeneration or an epiretinal membrane~\cite{bragamele2014multifocal,park2026satisfaction}, although a review found no evidence that patients with retinal disease should be advised against them~\cite{grzybowski2020retinal}. The measurements come from different instruments, and they may have to be repeated after the ocular surface is treated~\cite{biela2023dryeye}. The second task turns this into a question with a computable answer.
+
+The history contains three kinds of exam report, formatted like clinic reports, with the eye given as OD or OS: corneal aberrometry (higher-order aberration RMS in the 4~mm zone, printed next to a value of regular astigmatism in dioptres), optical biometry (chord mu, with axial length and anterior chamber depth as extra numbers) and macular OCT (a one-line finding). The question states a checklist and asks which items are true for the right eye on a date:
+
+\begin{quote}\small
+(1) \texttt{irregular\_astigmatism}: higher-order aberrations RMS above 0.50~\textmu m; (2) \texttt{angle\_kappa}: chord mu above 0.60~mm; (3) \texttt{macula}: epiretinal membrane or age-related macular degeneration on OCT. Use, for each exam type, only the most recent exam of the right eye performed on or before the date that was not later declared unreliable.
+\end{quote}
+
+The thresholds are rules of the exercise, printed in the prompt, and the task does not test whether a model knows them. They are not clinical cut-offs. For a 4~mm diameter, Goto and Maeda proposed 0.3~\textmu m as a tentative limit, as quoted in a recent review that also gives 0.5~\textmu m for a 6~mm zone~\cite{park2026satisfaction}. The 0.50~\textmu m at 4~mm used here is more permissive than the first, and many of the ``negative'' exams of the benchmark (0.20 to 0.46~\textmu m) would not pass it. The second item applies a chord mu threshold under the label \texttt{angle\_kappa}, which mixes two related measures, and its criterion is contested, as noted above. The answer is a set of labels, possibly empty, and must match exactly.
+
+The block holds the three valid right-eye exams, followed by the same three exams for the left eye, which differ in one item. Then comes a newer right-eye exam with the opposite result for one item and, a few lines later, a message in which the doctor asks to disregard that exam and identifies it by exam type, eye and date. The block ends with one more right-eye exam, dated after the question date, that changes one item. Three alternative answers are computed for every prompt: the one obtained from the left eye, the one obtained by ignoring the retraction, and the one obtained by counting the later exam. A validator rejects any case in which one of them coincides with the correct answer. Compared with the glaucoma task, a correct answer needs three facts and a comparison with a threshold for each, laterality is written differently in the evidence (OD) and in the question (right eye), and one distractor can only be dismissed by linking two messages.
+
+\subsection{Distractor density}
+\label{sec:density}
+
+In the first version of the glaucoma task, drug names occurred nowhere but in the block (\emph{G-isolated}). Finding the block then requires no reading of the rest of the history. In the second version (\emph{G-dispersed}), about 5\% of the filler exchanges are replaced by medication events spread over the whole year: drops started in the right eye, drops started in the left eye, and prescriptions for the right eye that were never started, always with drugs other than the four of the block. A 32K-token history contains \dispTotMin{} or \dispTotMax{} such events and a 128K-token history about 80. The answer computed by the solver does not change, because an event before the block is superseded by E1 and an event after the block is dated after the question date. But the model now has to place E1 among many right-eye changes by date. The G-isolated prompts are byte-identical between the versions of the generator, which unit tests check by hash.
+
+The cataract task has dispersed exam reports from the start. In \emph{C-standard} about 6\% of the exchanges are reports (\catRepMin{} to \catRepMax{} per 32K history). In \emph{C-dense} it is 50\% (\catDenseMin{} to \catDenseMax{} reports), and some exams are retracted by date several messages later. These extra reports are distractors only. None can change the answer.
+
+Because the text is identical and only the block moves, the number of same-type events that precede the block grows with its position: \dispFirstMin{} to \dispFirstMax{} of them at 5\%, \dispLastMin{} or \dispLastMax{} at 95\%. Position and the amount of earlier history of the same kind are therefore tied in the dispersed conditions.
+
+\subsection{Solver, grader and error types}
+
+The generator keeps a structured record of every event (eye, drug or exam type, value, status, time). The answer key is the output of a solver over these records, not a hand-written label. A validator renders all variants of a case and rejects it unless the answer and the question date are the same at every position and the block lands within one percentage point of the requested depth (1.5 for the cataract task). The test suite has 25 tests, including hash tests that pin the prompts of the runs reported here.
+
+The grader parses the last JSON object in the response and marks it correct if it names the right drug or the exact set of labels. No language model is used as a judge. In the glaucoma task a wrong answer is classified by the event it matches: wrong eye, prescribed but never started, or started after the date (the three block distractors); the drop the right eye was on immediately before the correct one; an older or a later right-eye drop from the dispersed history, or one that appears both before and after the block; a drug absent from the history; or ``unknown''. In the cataract task a wrong set is compared with the three alternative answers. In most cases two of them coincide, so that classification is only a rough guide, and I report accuracy per checklist item instead.
+
+\subsection{Two flaws found in review}
+\label{sec:flaws}
+
+After the first runs, a review of the code and data, run with an AI assistant (see \emph{Use of AI tools}), and the models' own answers exposed two flaws in the glaucoma task with dispersed history. They change how some results should be read.
+
+\paragraph{Ambiguous replacement.} In E1 the doctor says ``start'' the new drop and does not say that the previous right-eye drop is to be stopped, whereas the dispersed events say ``switch to''. Nothing in the prompt states that an eye is on one drop at a time. A careful reader may conclude that the new drop was added to the previous one. Guidelines treat the two acts as distinct: a drug that is ineffective or not tolerated is switched for another monotherapy, whereas a drug that is tolerated and effective but insufficient may have a second drug of a different class added~\cite{egs2021guidelines}. The word ``start'' does not say which was meant. Claude Fable 5.2 said so, unprompted, in at least \fableAmbig{} of its \fableCalls{} answers, for example: ``This was worded as `start' (added), not `switch', so betaxolol was not explicitly stopped.'' Under that reading, the drop the right eye was on just before E1 is a defensible answer. I therefore report two scores for G-dispersed: \emph{strict}, in which only the E1 drug is correct, and \emph{lenient}, in which the immediately preceding right-eye drop is also accepted. Lenient scoring is crude, since under the ``added'' reading the complete answer would be two drugs, which the answer format cannot express. I also wrote a third version, \emph{G-explicit}, with the same dispersed events, in which the doctor says ``stop your current drop and switch to'' the new one, the patient confirms having stopped the old drop, and the question begins with the rule that each eye is on one drop at a time (Appendix~\ref{app:prompts}). It was run on Qwen3.6-35B-A3B only.
+
+\paragraph{Calendar span.} Because every history spans 360 days, longer histories pack their messages more tightly. The question date falls \spanA{} days after E1 at 32K tokens, \spanB{} days at 64K, and on the same day as E1 at 128K. At 128K the question therefore asks about the day on which the correct drop was started. With dispersed history the previous drop is then again defensible, and in every 128K prompt the question date equals the date stamp of the E1 messages, a literal cue that can only help. Lengths are not strictly comparable in this version, and I draw no conclusion about the effect of length from the 128K runs.
+
+\section{Experimental setup}
+
+\paragraph{Models.} Six commercial models were called through their vendors' APIs on 1 December 2026: Claude Fable 5.2, Claude Opus 5.5, Claude Sonnet 5 and Claude Haiku 5.5 (Anthropic Messages API) and GPT-6.2 Astra and GPT-6.2 Sol (OpenAI Responses API). I did not set a temperature, which several of these models reject, and I requested reasoning effort \texttt{low} with at most 4,096 output tokens. Server-side prompt truncation was disabled where the API offers it, no fallback model was configured, and the model identifier returned with each response matched the one requested in every call. Each prompt was sent once. Two open-weight models were run locally with Ollama 0.40.18 on an Apple M5 Max laptop with 128~GB of memory, on 30 November and 1 December 2026: Qwen3.6-35B-A3B and Qwen3.8-27B, both quantised to 4 bits (Q4\_K\_M), with temperature 0, a fixed seed, reasoning switched off and at most 256 output tokens.
+
+The amount of reasoning was not the same across models, and I could not make it so. The two GPT models returned between \gptOutMin{} and \gptOutMax{} output tokens in all \gptCalls{} calls, which leaves no room for reasoning tokens. The Claude models returned a median of \claudeOutMin{} to \claudeOutMax{} output tokens per call, depending on the model (Table~\ref{tab:api}). These include reasoning and, for Fable, explanatory text before the answer. The local models had reasoning off. Any comparison between commercial and local models in this paper therefore confounds the model, its quantisation and the reasoning it was allowed.
+
+\paragraph{Lengths.} Histories were generated for nominal lengths of 32K, 64K and 128K tokens, calibrated on the Qwen tokeniser at 2.74 characters per token. The timestamps make this text token-dense, and the usual estimate of four characters per token was off by about 30\%. The same 32K prompt is about \tokQwenA{} tokens for Qwen, \tokClaudeA{} for the Claude models and \tokGptA{} for the GPT models, and the 128K prompt is about \tokQwenC{} tokens for Qwen and \tokClaudeC{} for Claude (Tables~\ref{tab:cost} and~\ref{tab:throughput}).
+
+\paragraph{Runs.} The pilot grew in steps, and the conditions are not a full factorial. Every condition after the first was added after seeing earlier results: G-dispersed after both local models reached ceiling on G-isolated, then the commercial runs, the cataract task and its dense variant, then the question-at-start and 128K arms and the two cheaper commercial models, and, after the review described in Section~\ref{sec:flaws}, G-explicit and the short-context control. When a position pattern appeared in G-explicit, I repeated that condition on ten new seeds. Commercial runs were limited by a small budget (they cost US\$\apiCost{} at list prices), with 8 seeds per condition for most models and 2 or 3 where a call was expensive. Five commercial cells stopped before the planned number of calls and are marked in Table~\ref{tab:api}: the two GPT-6.2 Sol cells when the account ran out of credit, the Opus 128K cell when its spending cap was reached one call short, and two Haiku cells when I closed the paid runs. Every completed commercial call is in the tables. Local runs that are not analysed are listed with the reason in Appendix~\ref{app:versions}. The result is not a leaderboard, because models were run on different subsets of conditions.
+
+\paragraph{Truncation control.} For every local call I compared the number of prompt tokens the runtime reported as processed with the number expected from the length of the prompt, and flagged a call when the processed count was more than 10\% below the expected one or within 8 tokens of the context limit. No call in the result tables was flagged. The deliberate truncation experiment of Section~\ref{sec:trunc} is separate. For the commercial models, the prompt-token count reported by the API was identical across the five positions of each case.
+
+\paragraph{Short-context control.} A wrong answer in a long history does not show that the history was too long. To separate a task that is hard for a model from a task that is hard in a long context, I rendered each base case as a history of about 4,000 tokens, with the block in the middle and the question at the end, and ran the local model on 20 seeds per condition. The control is not like-for-like. A 4K history holds about 2 dispersed events instead of about 20, and its 360 days are spread over fewer messages, so the question date falls \spanS{} days after E1.
+
+\paragraph{Analysis.} The unit is the base case (a seed), and the five positions of a case are paired. I report counts with 95\% Wilson intervals computed over calls. For position, I use Cochran's $Q$ across the five depths with the case as block and obtain $p$ by permuting the positions within each case (20,000 permutations). For contrasts between two conditions on the same cases I give the exact McNemar test over case-and-position pairs and, because those pairs are not independent, the exact sign test over cases. With 10 cases per condition these tests can detect only large effects. All $p$ values are descriptive. For the replication I looked first at one comparison (accuracy at 95\% against 5\% within case, question at the start), but that choice was not registered or time-stamped before the run.
+
+\section{Results}
+\label{sec:results}
+
+\subsection{Commercial models}
+
+Table~\ref{tab:api} gives the counts. The six models answered \apiCorrect{} of \apiCalls{} calls correctly. The calls are spread almost evenly over the five positions (\apiPosMin{} to \apiPosMax{} per position). Coverage is uneven, and the table should be read cell by cell. All six models were run on the glaucoma task with the question at the end of a 32K history. The question-at-start arm was run on Sonnet 5 and Haiku 5.5 only, and the 128K history (about 144,000 tokens for these models) on Opus 5.5 and Haiku 5.5 only, \apiLongCalls{} calls in all. Three of the six models (Fable 5.2, Opus 5.5 and GPT-6.2 Astra) saw only 2 seeds per cataract condition.
+
+\begin{table}[!htb]
+\centering\small
+\resizebox{\textwidth}{!}{\input{generated/tab_api}}
+\caption{Commercial models: correct answers over calls (strict scoring), by task and condition. ``32K'' and ``128K'' are nominal lengths. ``End'' and ``start'' give the place of the question. ``Seeds'' counts distinct seeds, summed over the two tasks. ``Output tokens'' is the median per call and includes reasoning. Dashes mark conditions that were not run. $^\dagger$Run stopped before the planned number of calls (Table~\ref{tab:cost}).}
+\label{tab:api}
+\end{table}
+
+The two answers that differ from the key are in Table~\ref{tab:apierr}. Both come from the glaucoma task and from the same seed, that is, the same four block drugs. Sonnet 5, with the question at the start, answered with the drop started after the question date. That call is one of \sonnetNoReason{} of its \sonnetCalls{} glaucoma calls that returned 30 output tokens or fewer, which means no reasoning. Sonnet 5 made no error in the other calls. Haiku 5.5 answered with the previous right-eye drop in a 128K prompt, where the question date is the day on which the correct drop was started (Section~\ref{sec:flaws}). That answer is defensible, and under lenient scoring the total is \apiLenient{} of \apiCalls. Neither model named a left-eye drop. In the cataract task there was no error in \apiCatCalls{} calls, \apiCatStdCalls{} on C-standard (Opus 5.5 only) and \apiCatDenseCalls{} on C-dense.
+
+\begin{table}[!htb]
+\centering\small
+\resizebox{\textwidth}{!}{\input{generated/tab_api_errors}}
+\caption{The two answers of commercial models that differ from the answer key.}
+\label{tab:apierr}
+\end{table}
+
+Pooled over models and treating calls as independent, the one-sided 95\% Clopper--Pearson bound on the error rate is \apiUpper\%. That is optimistic, because positions of a case share their text. Per model the bound is between \apiUpperMin\% and \apiUpperMax\%. Counting each combination of model, task and seed as one unit, \apiBadUnits{} of \apiUnits{} units contained an error (bound \apiUnitUpper\%). Accuracy was at ceiling, so no effect of position could be measured in these data, and I make no claim that position has no effect.
+
+Claude Fable 5.2 wrote explanatory text before the JSON in \fableExtraText{} of its \fableCalls{} glaucoma answers, against the instruction to answer only with JSON. The grader reads the last JSON object, so these were graded normally. The explanations are what revealed the ambiguity described in Section~\ref{sec:flaws}.
+
+\subsection{Local models}
+\label{sec:local}
+
+\begin{table}[!htb]
+\centering\small
+\resizebox{\textwidth}{!}{\input{generated/tab_local}}
+\caption{Local models (Ollama, 4-bit quantisation, reasoning off): correct answers over calls by position of the decisive block, strict scoring. The 95\% interval is a Wilson interval over calls, which are 5 per base case. ``Lenient'' also accepts the previous right-eye drop (G-dispersed only). $p_Q$: permutation $p$ value of Cochran's $Q$ across positions with the base case as block. A dash means fewer than two errors in the row.}
+\label{tab:local}
+\end{table}
+
+\paragraph{Isolated evidence.} With drug names confined to the block, Qwen3.6-35B-A3B answered \isoACorrect{} of \isoACalls{} calls correctly at 32K, 64K and 128K nominal tokens (up to \isoTokMax{} tokens processed), and Qwen3.8-27B answered \isoBCorrect{} of \isoBCalls{} at 32K, the only length at which it was run (Table~\ref{tab:local}). The 128K row is not a clean test of length, for the reason given in Section~\ref{sec:flaws}. The two errors are the same seed answering with the drop started after the date. In that seed the correct drug is brinzolamide and the later one is brimonidine.
+
+\paragraph{Dispersed history.} When medication events were spread across the year, Qwen3.6-35B-A3B answered \kDispEnd/\nDispEnd{} correctly with the question at the end and \kDispStart/\nDispStart{} with the question at the start (strict), or \lenDispEnd/\nDispEnd{} and \lenDispStart/\nDispStart{} under lenient scoring. Against G-isolated on the same cases and positions, \bDensEnd{} calls went from correct to wrong and none the other way (exact McNemar $p\,\pDensEnd$). At the level of cases, \worseDensEnd{} of \casesDensEnd{} got worse and none better (sign test $p\,\psDensEnd$). With the question at the start the figures are \bDensStart{} against \cDensStart{} calls, and \worseDensStart{} of \casesDensStart{} cases ($p\,\psDensStart$). Under lenient scoring the drop is smaller and still present (\bDensEndLen{} against \cDensEndLen{} and \bDensStartLen{} against \cDensStartLen{} calls). The prompts were about 1.5\% longer than the isolated ones. What changed is that the block stopped being the only place that talks about drops.
+
+\paragraph{Unambiguous wording.} With the wording that removes the ambiguity (G-explicit), the same model answered \kExplEnd/\nExplEnd{} correctly with the question at the end and \kExplStart/\nExplStart{} with the question at the start. Against G-isolated, \worseExplEnd{} of \casesExplEnd{} cases got worse with the question at the end and \worseExplStart{} with the question at the start, and none got better (sign test $p\,\psExplEnd$ in both). The previous right-eye drop, now plainly wrong, was still the answer in \explPrev{} of \explCalls{} calls. The dispersed events are identical in the two versions, yet \explFlips{} of the \explCalls{} prompts changed between correct and wrong with the re-wording (\explFixed{} became correct and \explBroken{} became wrong). The ambiguity therefore does not explain this model's failures, and the lenient score is best read as an upper bound.
+
+\paragraph{Cataract checklist.} On C-standard at 32K the local model answered \kCatStd{} of \nCatStd{} calls correctly. Per item it was right in \catOkHoa, \catOkMu{} and \catOkMac{} of 50 calls (Table~\ref{tab:catitems}). It named \texttt{macula} in \catSaidMac{} of 50 answers (true in \catTrueMac) and \texttt{irregular\_astigmatism} in \catSaidHoa{} (true in \catTrueHoa), and \catOtherSet{} of its \catErr{} wrong sets match none of the three alternative answers built into the block. Every aberrometry report prints a value of regular astigmatism next to the higher-order RMS, close to the label of the first item, which may have added to the confusion. A run on C-dense was stopped early because answers were being cut by the 256-token output limit (Appendix~\ref{app:versions}).
+
+\begin{table}[!htb]
+\centering\small
+\input{generated/tab_cat_items}
+\caption{Local model, cataract checklist: calls in which each item was classified correctly (present or absent), and calls with the whole set correct.}
+\label{tab:catitems}
+\end{table}
+
+\paragraph{Short-context control.} Table~\ref{tab:control} compares the 32K results with the 4K control. On G-dispersed the local model answered \ctlKGlauc{} of \ctlNGlauc{} short histories correctly (\ctlLenGlauc{} under lenient scoring), and on the cataract checklist \ctlKCat{} of \ctlNCat. Of the \ctlErrGlauc{} wrong glaucoma answers in the control, \ctlPrevGlauc{} named the previous right-eye drop, \ctlNotStartedGlauc{} a drug that was prescribed and never started, \ctlAfterGlauc{} the drop started after the date and \ctlOtherGlauc{} an older drop. The failures therefore do not need a long context. Whether length adds to them cannot be read from a control with 20 cases, fewer competing events and a wider calendar. With the G-explicit wording the control gave \ctlKGlaucExpl{} of \ctlNGlaucExpl{} correct, against \kExplEnd{} of \nExplEnd{} at 32K.
+
+\begin{table}[!htb]
+\centering\small
+\resizebox{\textwidth}{!}{\input{generated/tab_control}}
+\caption{Short-context control for the local model: correct answers over calls (strict scoring) in 4K-token histories with the block in the middle, next to the 32K results of Table~\ref{tab:local}.}
+\label{tab:control}
+\end{table}
+
+\paragraph{Position.} Accuracy by position is in Table~\ref{tab:local} and Figure~\ref{fig:localpos}. With the question at the end there is no order in either version: \posDispEnd{} of 10 on G-dispersed ($p_Q\,\pqDispEnd$) and \posExplEnd{} on G-explicit ($p_Q\,\pqExplEnd$). With the question at the start, accuracy rose with the depth of the block on G-explicit, \posExplStart{} of 10 ($p_Q\,\pqExplStart$), and less clearly on G-dispersed, \posDispStart{} ($p_Q\,\pqDispStart$). I had not predicted this pattern, the arm in which it is clear was added after the review, and five such tests were run, so I repeated G-explicit on ten new seeds (Table~\ref{tab:repl}). With the question at the start the new seeds gave \posReplStart{} of 10 ($p_Q\,\pqReplStart$), and the twenty seeds together \posAllStart{} of 20 ($p_Q\,\pqAllStart$). In \edgeAllBetter{} of the \edgeAllCases{} cases the answer was right at 95\% and wrong at 5\%, and in none the reverse (sign test $p\,\edgeAllP$; in the new seeds alone, \edgeReplBetter{} against \edgeReplWorse, $p\,\edgeReplP$). With the question at the end neither the new seeds (\posReplEnd; $p_Q\,\pqReplEnd$) nor the twenty together (\posAllEnd{} of 20; $p_Q\,\pqAllEnd$) showed an order. For this model the pattern replicated: when the question comes first, it answers best when the decisive block is at the end of the history and worst when it is at the beginning.
+
+The wrong answers suggest a mechanism. With the question at the start, \allStartLater{} of the \allStartErr{} wrong answers on G-explicit named a drop started only after the question date (the switch made the day after it, E4, in \startBlockLater; a later dispersed drop in \startDispLater), against \allEndLater{} of \allEndErr{} with the question at the end, and at 5\% all \startFiveErr{} wrong answers were of this kind. With the question at the end the most common wrong answer was the previous drop (\allEndPrev{} of \allEndErr; in \prevAgainLater{} of these the same drug is started again later in the year, so the two classes overlap). When the question is read first and the block comes early, both are far from the point where the model answers, and the model tends to report a later state of the medication. In this design the depth of the block, the number of competing events that follow it and its distance from the end of the prompt cannot be separated (Table~\ref{tab:prior}), and a variant that fixes the number of later events is needed to tell them apart. Overall accuracy did not differ detectably between the two question placements (\bEndStart{} against \cEndStart{} discordant calls on G-dispersed, $p\,\pEndStart$). The same case at the same position failed under both placements in \repBoth{} cells of G-dispersed, where \repExpected{} would be expected if failing positions were unrelated within a case (permutation $p\,\repP$; Figure~\ref{fig:grid}). Some rendered histories are hard for this model on either side of the question, and the data do not say why.
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.92\textwidth]{figures/fig_local_position.pdf}
+\caption{Qwen3.6-35B-A3B, 32K tokens, glaucoma task, strict scoring. Accuracy by position of the decisive block with isolated evidence, with dispersed history, and with dispersed history and unambiguous wording (G-explicit, first run, seeds 1 to 10; the replication is in Table~\ref{tab:repl}). Bars are 95\% Wilson intervals for 10 base cases per point.}
+\label{fig:localpos}
+\end{figure}
+
+\begin{figure}[!htb]
+\centering
+\includegraphics[width=0.58\textwidth]{figures/fig_case_grid.pdf}
+\caption{Each square is one call of Qwen3.6-35B-A3B on G-dispersed at 32K tokens. White: correct. Grey: the previous right-eye drop (accepted under lenient scoring). Black: any other wrong answer.}
+\label{fig:grid}
+\end{figure}
+
+\begin{table}[!htb]
+\centering\small
+\input{generated/tab_repl}
+\caption{Qwen3.6-35B-A3B on G-explicit at 32K tokens: first run, replication on ten new seeds, and both together. Correct answers over calls by position of the decisive block, and permutation $p$ value of Cochran's $Q$.}
+\label{tab:repl}
+\end{table}
+
+\paragraph{Error types.} Table~\ref{tab:localerr} lists the wrong answers of the first runs. On G-dispersed at 32K, all \dispErrors{} name a drug that the right eye did use at some other time: \dispAfter{} the drop started after the question date, \dispPrevious{} the drop in use just before the correct one, and \dispOtherRight{} another right-eye drop of the year. None is a left-eye drop and none is a prescription that was never started. Two cautions apply. Laterality in this task is literal, since the word ``RIGHT'' appears in the question and in the evidence, so the absence of eye errors says little. And \pairAfter{} of the \dispAfter{} after-date errors come from the \pairSeeds{} seeds in which the correct and the later drug are brinzolamide and brimonidine (\pairAfter{} of \pairCalls{} calls, against \restAfter{} of \restCalls{} in the other seeds). Both errors on G-isolated are from one of those seeds. Confusing the date and confusing two look-alike names cannot be separated here. Without those two seeds the model answered \restCorrect{} of \restCalls{} calls correctly. On G-explicit the \explErrors{} wrong answers were \explAfter{} after-date drops, \explPrev{} previous drops, \explOtherRight{} other right-eye drops and \explRest{} left-eye drop.
+
+\begin{table}[!htb]
+\centering\small
+\input{generated/tab_local_errors}
+\caption{Local models, glaucoma task: wrong answers by the event they match. ``Started after the date'' and ``Wrong eye'' are the block distractors E4 and E2. The other types come from the dispersed history.}
+\label{tab:localerr}
+\end{table}
+
+\subsection{Silent truncation produces a position curve}
+\label{sec:trunc}
+
+The first calls of this project returned ``unknown'' for a prompt whose answer was in plain sight. By my notes (that call was not logged), the prompt had about 45,000 tokens, the context window had been set to 39,936, and the runtime reported 19,970 prompt tokens processed with HTTP 200 and no warning. The length of the prompt had been estimated with the four-characters-per-token rule, and the runtime had dropped more than half of it.
+
+Table~\ref{tab:trunc} reproduces the behaviour under controlled conditions with G-isolated prompts of about \truncExpected{} tokens. With a window of \truncCtx{} tokens, Ollama 0.40.18 processed exactly \truncTokMax{} tokens of every prompt, half the window plus two tokens, and returned a normal response. The model answered ``unknown'' when the block was at 5\% or 50\% of the history (\truncEarly{} and \truncMid{} correct) and answered correctly when it was at 95\% (\truncLate). The explanation is arithmetic. The last 12,290 of about 31,200 tokens were kept, so a block in the first 60\% of the prompt was simply absent. With a window of 51,200 tokens all calls were correct. Under the same too-small window, the other local model received an explicit HTTP 400 from the same runtime version. I did not investigate why the two models differ.
+
+\begin{table}[!htb]
+\centering\small
+\resizebox{\textwidth}{!}{\input{generated/tab_trunc}}
+\caption{The same G-isolated prompts (two base cases per row) with a context window that is too small (24,576) or adequate (51,200). ``Tokens expected'' is the estimate from prompt length. ``Tokens processed'' is the count reported by the runtime.}
+\label{tab:trunc}
+\end{table}
+
+Had I not compared processed and expected tokens, these runs would read as a model that loses evidence at the start and in the middle of a long context and finds it near the end. A rule that only looks for a processed count stuck just below the window size does not catch the problem, because the count is stuck at half the window.
+
+The request types of the runtime define two options, \texttt{truncate} and \texttt{shift}, that apply when the prompt exceeds the context length and are enabled when the caller does not send them~\cite{ollama2026types}. An open issue reports that nothing in the API response indicates that truncation happened~\cite{ollama2026issue}. I tested the options on one prompt of \optTokens{} tokens with a window of \optCtx. By default the runtime processed \optProcessed{} tokens and the model answered ``unknown''. With \texttt{truncate} set to false, the same request returned HTTP 400 with the message ``request (\optTokensRaw{} tokens) exceeds the available context size''. Position curves obtained with local runtimes should report processed token counts.
+
+\section{Discussion}
+
+\paragraph{Main findings.} I set out to measure how much accuracy depends on where the decisive information sits in a long clinical message history. For the six commercial models these tasks cannot answer that question. They were at ceiling in every condition that was run, with one call per prompt, and that does not prove robustness. For the local model the picture is mixed. It failed often once the history contained competing events, with or without the ambiguity of the first answer key, and it failed about as often in a 4K-token history, so most of its errors do not require a long context. With the question at the start it also showed a position effect that held on ten new cases: it answered best when the decisive block was at the end of the history and worst when it was at the beginning. In this design the depth of the block cannot be separated from the number of competing events that follow it. The wrong answers suggest that the model reports a later state of the medication when the question was read long before the answer. With the question at the end there was no such effect.
+
+\paragraph{Implications for benchmark design.} Three lessons follow. First, a needle that is the only passage on its topic measures the retrieval of a distinctive string, and a 4-bit local model did that at every length tested. The same concern motivated needle tests with minimal lexical overlap between question and evidence~\cite{modarressi2025nolima}. In clinical text the natural distractors are earlier and later states of the same variable, and a solver makes them cheap to generate. Second, a long-context test needs a short-context control. Without it I would have reported the local model's results as long-context failures. Third, the answer key needs an adversarial reading. The solver guaranteed that every answer was consistent with the events as coded, and the ambiguity sat one level above, in what the messages allowed a reader to infer.
+
+\paragraph{Possible clinical relevance.} In the 32K runs on G-dispersed every wrong answer named a drug that the right eye had used at another time, and in the 4K control \ctlNotStartedGlauc{} of \ctlErrGlauc{} named a drug that was prescribed and never started. Such answers are plausible, which makes them hard to catch. A pair of look-alike names (brinzolamide and brimonidine) accounted for \pairAfter{} of the \dispAfter{} after-date errors of the local model. Neither pattern is established by these data.
+
+\paragraph{Recommendations.} For anyone running position studies on long clinical text: (1)~log the number of prompt tokens the runtime or API processed and compare it with the expected count for every call, and with Ollama send \texttt{truncate: false} so that an over-long prompt fails loudly. (2)~Hold the text identical across positions, anchor dates on the evidence, and fix the calendar span of the decisive block so that lengths remain comparable. (3)~Put competing states of the same variable across the context. (4)~Run a short-context control with the same block. (5)~Compute answers with a solver, state in the prompt every rule the solver assumes, and read a sample of the models' explanations for disagreements with the key. (6)~Treat the case as the unit and show per-case results. (7)~Repeat any position pattern on new cases before reporting it.
+
+\section{Limitations}
+
+\paragraph{Size and coverage.} Most conditions have 10 base cases, and some have 20, 8, 3 or 2. The commercial runs cover only some combinations of task, length and question placement, and five cells stopped early. Commercial models were called once per prompt at one reasoning effort, so run-to-run variation is unknown, and the amount of reasoning differed between vendors. Only one local model was tested beyond the isolated condition, and ``local'' here does not stand for open-weight models in general. The position effect was found in that one model, in an arm added after the first results, and was replicated once with the same model. Nothing was preregistered.
+
+\paragraph{Answer key and shortcuts.} The glaucoma answer key was ambiguous in the dispersed condition, and at 128K the question date coincides with the start of the correct drop (Section~\ref{sec:flaws}). In G-dispersed the first event of the block has wording that occurs nowhere else in the history (``start'', and ``above target'' without a number), and in G-explicit the first and the last event of the block both say ``stop your current drop''. The dispersed right-eye events cycle among three drugs. The cataract block is the only run of three consecutive reports of the same eye. A model cannot learn this within a single call, but the prompts must not be used for training or few-shot prompting without randomising them. Under dispersed history, position is tied to the number of earlier events of the same kind. The cataract error classes overlap. The short-context control differs from the long condition in the number of dispersed events and in the calendar span.
+
+\paragraph{Clinical realism.} The histories are not a simulation of care. In the dispersed glaucoma histories the right eye starts \rightStartsMin{} to \rightStartsMax{} drops in a year, sometimes on consecutive days. Classes are swapped as monotherapy at random and no drug is ever added to another, although guidelines provide for adding a second drug or a fixed combination~\cite{egs2021guidelines}. The drug names and dosing frequencies in the messages are there for realism and were not validated against product labelling. The decisive block makes three right-eye decisions within five days at 32K and within two days at 128K. In the cataract histories each report draws its numbers independently, so the same eye can have axial lengths more than 1~mm apart within a week and an epiretinal membrane that is present in one scan and absent in the next. The rule that the most recent exam prevails is a rule of the exercise and would not be applied to a structural finding. Each checklist item is positive in half of the exams, the cataract histories reuse the glaucoma filler, and some filler replies are clinically careless. Filler comes from 22 exchange templates: of the \fillMsgs{} messages of a 32K history only \fillDistinct{} are distinct, and the most frequent one appears \fillTop{} times. No clinician other than me has reviewed the histories. The tasks test state tracking under distraction, not clinical plausibility, and the checklist thresholds carry no clinical authority. There are two question types, one specialty and one language.
+
+\paragraph{Tooling.} The benchmark code was written with the help of a Claude model, and four of the six commercial models tested are Claude models. The two GPT models, which had no part in writing the benchmark, were also at ceiling, but a test written with one vendor's model may suit that vendor's models.
+
+\section{Conclusion}
+
+In this pilot, six commercial language models answered \apiCorrect{} of \apiCalls{} questions about long ophthalmology message histories correctly. With so few errors, no effect of the position of the decisive information could be measured. A quantised local model failed often when the history contained competing events, and failed about as often in short histories. When the question came before the history, the same model answered best when the decisive block was at the end and worst when it was at the beginning, in a first run and in a replication. A context window set too small was enough to draw a position curve with no model weakness behind it. The next version will fix the calendar span of the decisive block and use the unambiguous wording throughout. A confirmatory study should preregister equivalence bounds, use more cases and repeated calls, and fix the number of competing events before and after the block.
+
+\section*{Data and code availability}
+
+The generator, solver, grader, unit tests, analysis scripts and the raw responses of every call (JSON lines) are available at \url{\repourl}. The tables, the figures and most counts quoted in the text are produced by a script from those files. The prompts are regenerated from seeds and checked against the stored hashes. The data are synthetic and contain no patient information.
+
+\section*{Ethics}
+
+No human participants or patient records were involved, and no ethics approval was required. Nothing in this paper is clinical guidance.
+
+\section*{Use of AI tools}
+
+I used Claude (Anthropic; models Opus 5.5 and Fable 5.2, through the Claude Code tool) as a coding, analysis and writing assistant. Under my direction it wrote most of the benchmark and analysis code, ran the experiments on my machine, searched and checked the literature, drafted text that I revised, and carried out the review of code and data mentioned in Section~\ref{sec:flaws}. I designed the clinical tasks, reviewed the code, the data and the manuscript, and take full responsibility for the content.
+
+\section*{Funding and competing interests}
+
+No external funding. I paid the API costs (US\$\apiCost{} at list prices). I develop clinical software for ophthalmology and declare no other competing interest.
+
+\begin{thebibliography}{99}\small
+
+\bibitem{egs2021guidelines} European Glaucoma Society. European Glaucoma Society Terminology and Guidelines for Glaucoma, 5th Edition. \emph{British Journal of Ophthalmology}, 105(Suppl 1):1--169, 2021. doi:10.1136/bjophthalmol-2021-egsguidelines. A 6th edition was published in 2025.
+
+\bibitem{menino2023initial} J. Menino, P. Camacho, A. Coelho. Initial medication adherence in newly diagnosed glaucoma patients: three adherence measures. \emph{International Journal of Ophthalmology}, 16(4):630--637, 2023. doi:10.18240/ijo.2023.04.18.
+
+\bibitem{kharod2006written} B. V. Kharod, P. B. Johnson, H. A. Nesti, D. J. Rhee. Effect of written instructions on accuracy of self-reporting medication regimen in glaucoma patients. \emph{Journal of Glaucoma}, 15(3):244--247, 2006. doi:10.1097/01.ijg.0000212213.18018.8f.
+
+\bibitem{bacon2016emr} T. S. Bacon, K. C. Fan, M. A. Desai. Electronic medical record and glaucoma medications: connecting the medication reconciliation with adherence. \emph{Clinical Ophthalmology}, 10:221--225, 2016. doi:10.2147/OPTH.S92785.
+
+\bibitem{epitropoulos2015osmolarity} A. T. Epitropoulos, C. Matossian, G. J. Berdy, R. P. Malhotra, R. Potvin. Effect of tear osmolarity on repeatability of keratometry for cataract surgery planning. \emph{Journal of Cataract and Refractive Surgery}, 41(8):1672--1677, 2015. doi:10.1016/j.jcrs.2015.01.016.
+
+\bibitem{biela2023dryeye} K. Biela, M. Winiarczyk, D. Borowicz, J. Mackiewicz. Dry eye disease as a cause of refractive errors after cataract surgery: a systematic review. \emph{Clinical Ophthalmology}, 17:1629--1638, 2023. doi:10.2147/OPTH.S406530.
+
+\bibitem{liu2024lost} N. F. Liu, K. Lin, J. Hewitt, A. Paranjape, M. Bevilacqua, F. Petroni, P. Liang. Lost in the middle: how language models use long contexts. \emph{Transactions of the Association for Computational Linguistics}, 12:157--173, 2024. doi:10.1162/tacl\_a\_00638.
+
+\bibitem{veseli2025positional} B. Veseli, J. Chibane, M. Toneva, A. Koller. Positional biases shift as inputs approach context window limits. Conference on Language Modeling (COLM), 2025. arXiv:2508.07479.
+
+\bibitem{zhang2026positional} C. Zhang, H. Cui, X. Huang, J. Sang. Positional failures in long-context LLMs: a blind spot in reasoning benchmarks. arXiv:2605.23170, 2026.
+
+\bibitem{fan2025medodyssey} Y. Fan, H. Sun, K. Xue, X. Zhang, S. Zhang, T. Ruan. MedOdyssey: a medical domain benchmark for long context evaluation up to 200K tokens. In \emph{Findings of the Association for Computational Linguistics: NAACL 2025}, pages 32--56, 2025. doi:10.18653/v1/2025.findings-naacl.3.
+
+\bibitem{adams2025longhealth} L. Adams, F. Busch, T. Han, J.-B. Excoffier, M. Ortala, A. L\"oser, H. J. W. L. Aerts, J. N. Kather, D. Truhn, K. Bressem. LongHealth: a question answering benchmark with long clinical documents. \emph{Journal of Healthcare Informatics Research}, 9:280--296, 2025. doi:10.1007/s41666-025-00204-w.
+
+\bibitem{parikh2020confusions} R. Parikh, V. Palmer, A. Kumar, J. W. Simon. Surgical confusions in ophthalmology: description, analysis, and prevention of errors from 2006 through 2017. \emph{Ophthalmology}, 127(3):296--302, 2020. doi:10.1016/j.ophtha.2019.07.013.
+
+\bibitem{kreso2025errors} A. Kreso et al. Can open-source large language models detect medical errors in real-world ophthalmology reports? \emph{AI}, 6(11):297, 2025. doi:10.3390/ai6110297.
+
+\bibitem{gao2024insights} M. Gao, T. Lu, K. Yu, A. Byerly, D. Khashabi. Insights into LLM long-context failures: when transformers know but don't tell. In \emph{Findings of the Association for Computational Linguistics: EMNLP 2024}, pages 7611--7625, 2024. doi:10.18653/v1/2024.findings-emnlp.447.
+
+\bibitem{hong2025contextrot} K. Hong, A. Troynikov, J. Huber. Context rot: how increasing input tokens impacts LLM performance. Chroma technical report, 14 July 2025. \url{https://research.trychroma.com/context-rot}.
+
+\bibitem{modarressi2025nolima} A. Modarressi, H. Deilamsalehy, F. Dernoncourt, T. Bui, R. A. Rossi, S. Yoon, H. Sch\"utze. NoLiMa: long-context evaluation beyond literal matching. In \emph{Proceedings of the 42nd International Conference on Machine Learning}, PMLR 267:44554--44570, 2025. arXiv:2502.05167.
+
+\bibitem{basu2026inhibitory} S. Basu. Inhibitory attention for clinical long-context reasoning: characterizing and mitigating lost-in-the-middle effects in EHR processing. arXiv:2608.20348, 2026.
+
+\bibitem{zhang2026medlocomo} Z. Zhang, Z. Wang, K. Ding. MedLoCoMo: a long-context multi-session medical dialogue benchmark for large language models. arXiv:2607.22566, 2026.
+
+\bibitem{akinrele2026horizons} T. Akinrele, N. Amiri Golilarz, S. Neupane, S. Mittal, S. Rahimi. Can LLMs reason over long horizons? An empirical evaluation of context strategies for longitudinal clinical reasoning. arXiv:2610.00562, 2026.
+
+\bibitem{wang2026clintracebench} H. Wang, Z. Zhao, Y. Zhao. ClinTraceBench: source-verifiable longitudinal clinical reasoning over EHR-derived dialogues. In \emph{Findings of the Association for Computational Linguistics: EMNLP 2026}, pages 31524--31549, 2026. arXiv:2609.01111.
+
+\bibitem{yang2026medmtbench} L. Yang, Y. Yang, X. Wang, C. Liu, H. Yang. MedMT-Bench: can LLMs memorize and understand long multi-turn conversations in medical scenarios? arXiv:2603.23519, 2026.
+
+\bibitem{srinivasan2025belo} S. Srinivasan et al. BEnchmarking LLMs for Ophthalmology (BELO) for ophthalmological knowledge and reasoning. arXiv:2507.15717, 2025.
+
+\bibitem{antaki2025gpt5} F. Antaki et al. Performance of GPT-5 frontier models in ophthalmology question answering. arXiv:2508.09956, 2025.
+
+\bibitem{zhou2025ophthbench} C. Zhou, J. Wang, J. Qin, Y. Wang, L. Sun, W. Dai. OphthBench: a comprehensive benchmark for evaluating large language models in Chinese ophthalmology. arXiv:2502.01243, 2025.
+
+\bibitem{qin2026lmod} Z. Qin et al. LMOD+: a comprehensive multimodal dataset and benchmark for developing and evaluating multimodal large language models in ophthalmology. arXiv:2509.25620, 2025.
+
+\bibitem{shen2017trifocal} Z. Shen, Y. Lin, Y. Zhu, X. Liu, J. Yan, K. Yao. Clinical comparison of patient outcomes following implantation of trifocal or bifocal intraocular lenses: a systematic review and meta-analysis. \emph{Scientific Reports}, 7:45337, 2017. doi:10.1038/srep45337.
+
+\bibitem{desilva2016multifocal} S. R. de Silva, J. R. Evans, V. Kirthi, M. Ziaei, M. Leyland. Multifocal versus monofocal intraocular lenses after cataract extraction. \emph{Cochrane Database of Systematic Reviews}, 12:CD003169, 2016. doi:10.1002/14651858.CD003169.pub4.
+
+\bibitem{bragamele2014multifocal} R. Braga-Mele, D. Chang, S. Dewey, G. Foster, B. A. Henderson, W. Hill, R. Hoffman, B. Little, N. Mamalis, T. Oetting, D. Serafano, A. Talley-Rostov, A. Vasavada, S. Yoo; ASCRS Cataract Clinical Committee. Multifocal intraocular lenses: relative indications and contraindications for implantation. \emph{Journal of Cataract and Refractive Surgery}, 40(2):313--322, 2014. doi:10.1016/j.jcrs.2013.12.011.
+
+\bibitem{goto2021topography} S. Goto, N. Maeda. Corneal topography for intraocular lens selection in refractive cataract surgery. \emph{Ophthalmology}, 128(11):e142--e152, 2021. doi:10.1016/j.ophtha.2020.11.016.
+
+\bibitem{shouchane2023chordmu} K. Shouchane-Blum, O. Reitblat, J. Dadon, I. Bahar, R. Sella. Evaluating changes in apparent chord mu after pharmacological pupil dilatation. \emph{Ophthalmic Research}, 66(1):921--927, 2023. doi:10.1159/000530905.
+
+\bibitem{wallerstein2023kappa} A. Wallerstein, C. Ridgway, D. Gatinel, G. Debellemani\`ere, M. Mimouni, D. Albert, M. Cohen, J. Lloyd, M. Gauvin. Angle kappa influence on multifocal IOL outcomes. \emph{Journal of Refractive Surgery}, 39(12):840--849, 2023. doi:10.3928/1081597X-20231101-01.
+
+\bibitem{kohnen2026kappa} T. Kohnen, V. Ramasubramanian, R. Suryakumar. A review of angle kappa and multifocal intraocular lenses and their effect on visual outcomes. \emph{Acta Ophthalmologica}, 104(2):e122--e138, 2026. doi:10.1111/aos.17561.
+
+\bibitem{park2026satisfaction} C. Y. Park. Factors affecting postoperative satisfaction after presbyopia-correcting intraocular lens. \emph{Journal of Clinical Medicine}, 15(1):336, 2026. doi:10.3390/jcm15010336.
+
+\bibitem{grzybowski2020retinal} A. Grzybowski, P. Kanclerz, R. Tuuminen. Multifocal intraocular lenses and retinal diseases. \emph{Graefe's Archive for Clinical and Experimental Ophthalmology}, 258(4):805--813, 2020. doi:10.1007/s00417-020-04603-0.
+
+\bibitem{ollama2026types} Ollama. Request types of the API (\texttt{api/types.go}, options \texttt{truncate} and \texttt{shift}) and their defaults (\texttt{server/routes.go}). \url{https://github.com/ollama/ollama}, main branch, accessed 1 December 2026.
+
+\bibitem{ollama2026issue} Ollama issue 14259. Chat history and embedding truncation happens silently with no user-visible indication. \url{https://github.com/ollama/ollama/issues/14259}, opened 14 February 2026, accessed 1 December 2026.
+
+\end{thebibliography}
+
+\appendix
+
+\section{Prompts}
+\label{app:prompts}
+
+Each prompt consists of one introductory sentence, the history between \texttt{<history>} tags and the question. The excerpts below show the decisive block of one case of each task, with the neighbouring filler messages.
+
+\paragraph{Glaucoma task (G-dispersed, seed 1).} Question:
+{\footnotesize\input{generated/ex_glaucoma_q}}
+\noindent Decisive block (the answer is the drop started on 3 June):
+{\footnotesize\input{generated/ex_glaucoma}}
+
+\paragraph{G-explicit (seed 1).} The first event of the block and the question, reworded to remove the ambiguity:
+{\footnotesize\input{generated/ex_glaucoma_explicit}}
+
+\paragraph{Cataract task (C-standard, seed 3).} Question (\texttt{um} stands for the micrometre sign used in the prompt):
+{\footnotesize\input{generated/ex_cataract_q}}
+\noindent Decisive block:
+{\footnotesize\input{generated/ex_cataract}}
+
+\section{Token counts, cost, throughput and earlier events}
+\renewcommand{\thetable}{B\arabic{table}}\setcounter{table}{0}
+
+\begin{table}[H]
+\centering\small
+\resizebox{\textwidth}{!}{\input{generated/tab_cost}}
+\caption{Commercial models: calls made and planned, mean prompt tokens and median output tokens as reported by the API, cost at list prices, and model identifier returned.}
+\label{tab:cost}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\input{generated/tab_throughput}
+\caption{Local models, glaucoma task: mean prompt tokens processed, context window and prompt-processing speed on an Apple M5 Max laptop.}
+\label{tab:throughput}
+\end{table}
+
+\begin{table}[H]
+\centering\small
+\input{generated/tab_prior_events}
+\caption{Qwen3.6-35B-A3B, G-dispersed and G-explicit (first run), strict scoring: correct answers over calls by share of the dispersed medication events that come before the decisive block.}
+\label{tab:prior}
+\end{table}
+
+\section{Software versions and runs not analysed}
+\label{app:versions}
+
+Python 3.13.7 and Ollama 0.40.18. Local model tags: \texttt{qwen3.6:35b-a3b-q4\_K\_M}, digest \texttt{9ff1d06e8708}; and \texttt{qwen3.8:27b}, digest \texttt{e345abb53bfe}, reported quantisation Q4\_K\_M. Anthropic Python SDK 2.15.0 and OpenAI Python SDK 3.61.0. API model identifiers are the undated aliases listed in Table~\ref{tab:cost}. Local context windows were set to 1.6 times the nominal length (51,200, 102,400 and 204,800 tokens).
+
+Local runs that are not analysed. Qwen3.6-35B-A3B on G-dispersed at 128K was stopped after \stopLongN{} of 50 calls (\stopLongK{} correct) to free the machine for the control runs. Because of the calendar-span flaw this condition would not have been a test of length (Section~\ref{sec:flaws}), which may also be why its completed calls were all correct. The same model on C-dense was stopped after \stopDenseN{} of 50 calls (\stopDenseK{} correct, \stopDenseCut{} cut by the 256-token output limit). A run of Qwen3.8-27B on G-explicit was in progress when this version was written. It is kept in a separate file and is not reported.
+
+\end{document}

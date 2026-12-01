@@ -1,0 +1,10 @@
+__pycache__/
+*.pyc
+.venv/
+.env
+.env.*
+*.key
+.DS_Store
+paper/*.aux
+paper/*.log
+paper/*.out
