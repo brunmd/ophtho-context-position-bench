@@ -133,6 +133,26 @@ def main() -> None:
     loc_all = [r for r in rows if r["engine"] == "ollama"]
     num: dict[str, str] = {}
 
+    # Second local model, pre-specified in PREREG_qwen38.md. Read only when all 200 calls exist.
+    qpath = RES / "qwen38_explicita.jsonl"
+    qraw = [json.loads(x) for x in qpath.read_text().splitlines() if x.strip()] if qpath.exists() else []
+    q_done = len(qraw) == 200
+    num["qeCallsDone"] = str(len(qraw))
+    if q_done:
+        for r in qraw:
+            r.setdefault("cenario", "colirio"); r.setdefault("engine", "ollama"); r["think"] = "off"
+            assert r["model"] == Q38 and r["densidade"] == "explicita" and r["params"].get("truncate") is False
+        flagged = [r for r in qraw if r["truncation_suspect"]]
+        keep = [r for r in qraw if not r["truncation_suspect"]]
+        # a case that lost one of its five positions is dropped from that question placement (pre-specified)
+        full = Counter((r["qmode"], r["seed"]) for r in keep)
+        dropped = sorted({(q, s_) for (q, s_), n in full.items() if n < 5})
+        keep = [r for r in keep if full[(r["qmode"], r["seed"])] == 5]
+        loc_all += keep
+        num.update(qeFlagged=str(len(flagged)), qeDroppedCases=str(len(dropped)))
+    else:
+        print(f"second-model run: {len(qraw)} of 200 calls done; not read")
+
     # ================= commercial models =================
     assert {cell_key(r) for r in api} <= set(API_COLS)
     by = defaultdict(list)
@@ -212,8 +232,12 @@ def main() -> None:
             L.append(f"{MODEL[m]} & {COND[c[:2]]}, {c[2] // 1000}K, {QM[c[3]]} & {len(rs)} & {PLANNED.get((m, c), len(rs))} & "
                      f"{round(sum(r['prompt_tokens'] for r in rs) / len(rs)):,} & {round(statistics.median(r['output_tokens'] for r in rs))} & "
                      f"{sum(r['cost_usd'] for r in rs):.2f} & \\texttt{{{', '.join(sorted({r['model_returned'] for r in rs}))}}} \\\\")
-    L += [r"\bottomrule", r"\end{tabular}"]
+    L += [r"\midrule", f"Total & & {len(api)} & & & & {sum(r['cost_usd'] for r in api):.2f} & \\\\",
+          r"\bottomrule", r"\end{tabular}"]
     tex("tab_cost.tex", L)
+    hk = [r for r in api if r["model"] == "claude-haiku-5-5"]
+    num.update(haikuShortRate=f"{1e6 * sum(r['cost_usd'] for r in hk if r['tokens_target'] == 32000) / sum(r['prompt_tokens'] for r in hk if r['tokens_target'] == 32000):.2f}",
+               haikuLongRate=f"{1e6 * sum(r['cost_usd'] for r in hk if r['tokens_target'] == 128000) / sum(r['prompt_tokens'] for r in hk if r['tokens_target'] == 128000):.2f}")
 
     def mean_tok(pred):
         v = [r["prompt_tokens"] for r in rows if pred(r)]
@@ -295,7 +319,8 @@ def main() -> None:
                     f"better{tag}": str(better), f"ps{tag}": fmt_p(ps), f"cases{tag}": str(n)})
     for tag, k in {"DispEnd": (Q36, "colirio", "alta", 32000, "fim"), "DispStart": (Q36, "colirio", "alta", 32000, "inicio"),
                    "ExplEnd": (Q36, "colirio", "explicita", 32000, "fim"), "ExplStart": (Q36, "colirio", "explicita", 32000, "inicio"),
-                   "CatStd": (Q36, "catarata", "alta", 32000, "fim"), "QeExpl": (Q38, "colirio", "explicita", 32000, "fim")}.items():
+                   "CatStd": (Q36, "catarata", "alta", 32000, "fim"), "QeExpl": (Q38, "colirio", "explicita", 32000, "fim"),
+                   "QeExplStart": (Q38, "colirio", "explicita", 32000, "inicio")}.items():
         rs = lb.get(k, [])
         num[f"k{tag}"], num[f"n{tag}"] = str(sum(map(ok, rs))), str(len(rs))
         num[f"pct{tag}"] = f"{100 * sum(map(ok, rs)) / len(rs):.0f}" if rs else "n/a"
@@ -305,6 +330,22 @@ def main() -> None:
 
     pcts = [int(num[f"pct{t}"]) for t in ("DispEnd", "DispStart", "ExplEnd", "ExplStart") if num[f"pct{t}"] != "n/a"]
     num.update(pctLocalMin=str(min(pcts)), pctLocalMax=str(max(pcts)))
+
+    qs, qe = get(Q38, "colirio", "explicita", 32000, "inicio"), get(Q38, "colirio", "explicita", 32000, "fim")
+    if qs and qe:
+        bycase = defaultdict(dict)
+        for r in qs:
+            bycase[r["seed"]][r["p"]] = ok(r)
+        better = sum(d[0.95] and not d[0.05] for d in bycase.values())
+        worse = sum(d[0.05] and not d[0.95] for d in bycase.values())
+        ec_s = Counter(r["category"] for r in qs if not ok(r))
+        ec_e = Counter(r["category"] for r in qe if not ok(r))
+        later = lambda ec: ec["after_date"] + ec["disp_after_date"]
+        num.update(qePrimBetter=str(better), qePrimWorse=str(worse), qePrimP=fmt_p(binom_two_sided(better, worse)), qePrimCases=str(len(bycase)),
+                   qeLow=str(sum(ok(r) for r in qs if r["p"] == 0.05)), qeHigh=str(sum(ok(r) for r in qs if r["p"] == 0.95)),
+                   qeStartErr=str(sum(ec_s.values())), qeStartLater=str(later(ec_s)), qeStartPrev=str(ec_s["previous_right"]),
+                   qeEndErr=str(sum(ec_e.values())), qeEndLater=str(later(ec_e)), qeEndPrev=str(ec_e["previous_right"]),
+                   qeLatErr=str(sum(ec[c] for ec in (ec_s, ec_e) for c in ("wrong_eye", "disp_wrong_eye"))))
 
     # ---- error types (glaucoma), and the look-alike pair
     L = [r"\begin{tabular}{@{}lllr@{}}", r"\toprule", r"Model & Condition & Wrong answer classified as & Errors / calls \\", r"\midrule"]
@@ -349,9 +390,9 @@ def main() -> None:
 
     rpath = RES / "replicacao_explicita.jsonl"
     rrows = [json.loads(x) for x in rpath.read_text().splitlines()] if rpath.exists() else []
-    L = [r"\begin{tabular}{@{}llcccccll@{}}", r"\toprule",
-         r" & & \multicolumn{5}{c}{Position of the decisive block} & & \\", r"\cmidrule(lr){3-7}",
-         r"Seeds & Question & 5\% & 25\% & 50\% & 75\% & 95\% & Total & $p_Q$ \\", r"\midrule"]
+    L = [r"\begin{tabular}{@{}lllcccccll@{}}", r"\toprule",
+         r" & & & \multicolumn{5}{c}{Position of the decisive block} & & \\", r"\cmidrule(lr){4-8}",
+         r"Model & Seeds & Question & 5\% & 25\% & 50\% & 75\% & 95\% & Total & $p_Q$ \\", r"\midrule"]
     for q in ("inicio", "fim"):
         first = get(Q36, "colirio", "explicita", 32000, q)
         new = [r for r in rrows if r["qmode"] == q]
@@ -363,10 +404,18 @@ def main() -> None:
             _, mat = matrix(rs)
             pq = cochran_q(mat)
             pqs = "<0.001" if pq < 0.001 else f"={pq:.2f}"
-            L.append(f"{label} & {QM[q]} & " + " & ".join(kn([r for r in rs if r["p"] == p]) for p in POSITIONS)
+            L.append(f"{MODEL[Q36]} & {label} & {QM[q]} & " + " & ".join(kn([r for r in rs if r["p"] == p]) for p in POSITIONS)
                      + f" & {kn(rs)} & {'$<$0.001' if pq < 0.001 else f'{pq:.2f}'} \\\\")
             num[f"k{key}{tag}"], num[f"n{key}{tag}"], num[f"pq{key}{tag}"] = str(sum(map(ok, rs))), str(len(rs)), pqs
             num[f"pos{key}{tag}"] = ", ".join(str(sum(ok(r) for r in rs if r["p"] == p)) for p in POSITIONS[:4]) + f" and {sum(ok(r) for r in rs if r['p'] == 0.95)}"
+    for q in ("inicio", "fim"):
+        rs = get(Q38, "colirio", "explicita", 32000, q)
+        if rs:
+            _, mat = matrix(rs)
+            pq = cochran_q(mat)
+            nseeds = len({r["seed"] for r in rs})
+            L.append(f"{MODEL[Q38]} & 1--{nseeds} (pre-specified) & {QM[q]} & " + " & ".join(kn([r for r in rs if r["p"] == p]) for p in POSITIONS)
+                     + f" & {kn(rs)} & {'$<$0.001' if pq < 0.001 else f'{pq:.2f}'} \\\\")
     L += [r"\bottomrule", r"\end{tabular}"]
     tex("tab_repl.tex", L)
     num["replCalls"] = str(len(rrows))
@@ -476,6 +525,7 @@ def main() -> None:
     # ---- short-context control
     cpath = RES / "controle_curto.jsonl"
     ctl = [json.loads(x) for x in cpath.read_text().splitlines()] if cpath.exists() else []
+    ctl = [r for r in ctl if not r.get("truncation_suspect")]
     for r in ctl:
         r.setdefault("densidade", "alta")
     cg = defaultdict(list)
@@ -520,6 +570,7 @@ def main() -> None:
     for k, v in lb.items():
         if k[1] == "colirio":
             g[(k[0], k[3])] += v
+    g[(Q36, 32000)] += rrows          # the replication (seeds 11 to 20) is kept in its own file
     for (m, t), rs in sorted(g.items(), key=lambda x: (list(MODEL).index(x[0][0]), x[0][1])):
         L.append(f"{MODEL[m]} & {t // 1000}K & {len(rs)} & {round(sum(r['prompt_tokens'] for r in rs) / len(rs)):,} & "
                  f"{rs[0]['params']['num_ctx']:,} & {round(sum(r['prefill_tok_s'] for r in rs) / len(rs)):,} \\\\")
@@ -572,16 +623,20 @@ def main() -> None:
     num.update(fillMsgs=str(len(msgs)), fillDistinct=str(len(set(msgs))), fillTop=str(Counter(msgs).most_common(1)[0][1]))
     num["dispTotLong"] = str(len(make_case(1, 128000, "alta").med))
 
-    examples()
+    num.update(examples())
     macro = lambda k: "".join(c for c in k if c.isalpha())
     names = [macro(k) for k in num]
     assert len(names) == len(set(names)), [n for n in names if names.count(n) > 1]
     tex("numbers.tex", [f"\\newcommand{{\\{macro(k)}}}{{{v}}}" for k, v in sorted(num.items())])
     figures(lb)
+    two = {MODEL[Q36]: {q: get(Q36, "colirio", "explicita", 32000, q) + [r for r in rrows if r["qmode"] == q] for q in ("inicio", "fim")},
+           MODEL[Q38]: {q: get(Q38, "colirio", "explicita", 32000, q) for q in ("inicio", "fim")}}
+    if all(two[MODEL[Q38]].values()):
+        figure_two_models(two)
     print(f"{len(num)} macros; tables and figures written")
 
 
-def examples() -> None:
+def examples() -> dict:
     """Verbatim excerpts of the decisive blocks and the full question texts (appendix)."""
     import textwrap
     from cpbench import catarata, medico
@@ -608,6 +663,40 @@ def examples() -> None:
     j = next(k for k, ln in enumerate(L) if "Please disregard the" in ln and " from 2026-" in ln)
     tex("ex_cataract.tex", wrap([ln.replace("µ", "u") for ln in L[i - 1:j + 5]]))
     tex("ex_cataract_q.tex", wrap([catarata.QUESTION.format(day=w["question_day"]).replace("µ", "u")]))
+    shown = "\n".join(L[i - 1:j + 5])
+    od = re.search(r"Optical biometry report, OD: chord mu [\d.]+ mm; axial length ([\d.]+) mm", shown).group(1)
+    os_ = re.search(r"Optical biometry report, OS: chord mu [\d.]+ mm; axial length ([\d.]+) mm", shown).group(1)
+    return {"exAxialOD": od, "exAxialOS": os_}
+
+
+def figure_two_models(two: dict) -> None:
+    """Both local models on G-explicit at 32K: accuracy by position, question at the start and at the end."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    plt.rcParams.update({"font.size": 8.5, "font.family": "serif", "font.serif": ["Times New Roman", "Times", "DejaVu Serif"],
+                         "axes.spines.top": False, "axes.spines.right": False, "pdf.fonttype": 42, "axes.linewidth": 0.6})
+    fig, axes = plt.subplots(1, 2, figsize=(6.5, 2.7), sharey=True)
+    for ax, (name, arms) in zip(axes, two.items()):
+        for i, (q, ls, col, mk, lab) in enumerate((("inicio", "-", "#111111", "o", "question at the start"),
+                                                   ("fim", "--", "#8a8a8a", "s", "question at the end"))):
+            rs = arms[q]
+            xs, ys, lo, hi = [], [], [], []
+            for p in POSITIONS:
+                v = [r for r in rs if r["p"] == p]
+                k = sum(map(ok, v)); a, b = wilson(k, len(v))
+                xs.append(100 * p + 1.2 * (i - 0.5)); ys.append(100 * k / len(v))
+                lo.append(max(0, 100 * (k / len(v) - a))); hi.append(max(0, 100 * (b - k / len(v))))
+            ax.errorbar(xs, ys, yerr=[lo, hi], marker=mk, ms=3.5, lw=1.1, capsize=2, color=col, ls=ls, label=lab)
+        ax.set_title(f"{name} ({len({r['seed'] for r in arms['inicio']})} cases)", fontsize=8.5)
+        ax.set_xticks([5, 25, 50, 75, 95]); ax.set_ylim(0, 104); ax.set_xlabel("Position of the decisive block (% of the history)")
+    axes[0].set_ylabel("Correct answers (%)")
+    handles, labels = axes[0].get_legend_handles_labels()
+    fig.legend(handles, labels, frameon=False, fontsize=7.5, loc="lower center", ncol=2, bbox_to_anchor=(0.5, -0.06))
+    fig.tight_layout()
+    fig.savefig(FIG / "fig_two_models.pdf", bbox_inches="tight", pad_inches=0.02)
+    plt.close(fig)
 
 
 def figures(lb: dict) -> None:

@@ -21,7 +21,7 @@ def expected_tokens(model: str, prompt: str) -> int:
 
 
 def send(model: str, prompt: str, num_ctx: int, think=False, num_predict: int = 256,
-         timeout: int = 3600) -> dict:
+         timeout: int = 3600, truncate: bool | None = None) -> dict:
     body = {
         "model": model,
         "messages": [{"role": "user", "content": prompt}],
@@ -30,6 +30,9 @@ def send(model: str, prompt: str, num_ctx: int, think=False, num_predict: int = 
         "keep_alive": "30m",
         "options": {"num_ctx": num_ctx, "temperature": 0, "seed": 0, "num_predict": num_predict},
     }
+    if truncate is not None:
+        # truncate=False makes the runtime return HTTP 400 instead of silently dropping part of an over-long prompt
+        body["truncate"] = truncate
     req = urllib.request.Request(URL, data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     t0 = time.time()
     with urllib.request.urlopen(req, timeout=timeout) as r:

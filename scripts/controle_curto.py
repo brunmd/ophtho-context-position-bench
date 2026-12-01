@@ -28,6 +28,7 @@ if __name__ == "__main__":
     ap.add_argument("--seeds", type=int, default=20)
     ap.add_argument("--densidade", default="alta", choices=["alta", "explicita"])
     ap.add_argument("--so-colirio", action="store_true")
+    ap.add_argument("--truncate-false", action="store_true")
     a = ap.parse_args()
     out = ROOT / "resultados" / "controle_curto.jsonl"
     done = {(r["model"], r["cenario"], r["case_id"]) for r in map(json.loads, out.read_text().splitlines())} if out.exists() else set()
@@ -49,11 +50,12 @@ if __name__ == "__main__":
     for scen, v, g in jobs:
         if (a.model, scen, v["case_id"]) in done:
             continue
-        r = ollama_adapter.send(a.model, v["prompt"], num_ctx=a.num_ctx)
+        r = ollama_adapter.send(a.model, v["prompt"], num_ctx=a.num_ctx, truncate=False if a.truncate_false else None)
         cat, got = g(r["text"])
         row = {"utc": datetime.now(timezone.utc).isoformat(timespec="seconds"), "model": a.model, "cenario": scen,
                "case_id": v["case_id"], "seed": v["seed"], "densidade": v["densidade"], "tokens_target": a.tokens, "p": 0.5, "qmode": "fim",
-               "num_ctx": a.num_ctx, "n_disp_total": v["n_disp_total"], "prompt_sha256": v["prompt_sha256"],
+               "num_ctx": a.num_ctx, "truncate": False if a.truncate_false else None,
+               "truncation_suspect": r["truncation_suspect"], "n_disp_total": v["n_disp_total"], "prompt_sha256": v["prompt_sha256"],
                "answer": v["answer"], "got": got, "category": cat, "text": r["text"], "prompt_tokens": r["prompt_tokens"],
                "done_reason": r["done_reason"]}
         with out.open("a") as fh:

@@ -53,13 +53,16 @@ def run(args) -> None:
         for v in variants:
             if v["qmode"] in args.qmodes and v["p"] in args.positions:
                 params = {"num_ctx": num_ctx, "think": args.think, "temperature": 0}
+                if args.truncate_false:
+                    params["truncate"] = False
                 key = hashlib.sha256(f"{args.model}|{v['prompt_sha256']}|{json.dumps(params, sort_keys=True)}".encode()).hexdigest()
                 if key not in done:
                     jobs.append((key, v, params))
     random.Random(args.shuffle_seed).shuffle(jobs)
     print(f"{len(jobs)} chamadas pendentes em {args.model} (num_ctx={num_ctx})", flush=True)
     for i, (key, v, params) in enumerate(jobs, 1):
-        r = ollama_adapter.send(args.model, v["prompt"], num_ctx=num_ctx, think=args.think)
+        r = ollama_adapter.send(args.model, v["prompt"], num_ctx=num_ctx, think=args.think,
+                                truncate=False if args.truncate_false else None)
         cat, got = grade(r["text"], v["drugs"], v["extra_roles"]) if args.cenario == "colirio" else catarata.grade(r["text"], v)
         row = {
             "key": key, "utc": datetime.now(timezone.utc).isoformat(timespec="seconds"),
@@ -117,6 +120,7 @@ if __name__ == "__main__":
     ap.add_argument("--num-ctx", type=int, default=0)
     ap.add_argument("--densidade", default="baixa", choices=["baixa", "alta", "explicita"])
     ap.add_argument("--cenario", default="colirio", choices=["colirio", "catarata"])
+    ap.add_argument("--truncate-false", action="store_true", help="send truncate=false: an over-long prompt returns HTTP 400")
     ap.add_argument("--cat-density", type=float, default=catarata.DENSITY)
     ap.add_argument("--shuffle-seed", type=int, default=2026)
     ap.add_argument("--out", default=str(ROOT / "resultados" / "piloto_local.jsonl"))

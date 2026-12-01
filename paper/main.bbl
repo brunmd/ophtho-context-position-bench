@@ -1,0 +1,77 @@
+\begin{thebibliography}{99}\small
+
+\bibitem{egs2021guidelines} European Glaucoma Society. European Glaucoma Society Terminology and Guidelines for Glaucoma, 5th Edition. \emph{British Journal of Ophthalmology}, 105(Suppl 1):1--169, 2021. doi:10.1136/bjophthalmol-2021-egsguidelines. A 6th edition was published in 2025.
+
+\bibitem{menino2023initial} J. Menino, P. Camacho, A. Coelho. Initial medication adherence in newly diagnosed glaucoma patients: three adherence measures. \emph{International Journal of Ophthalmology}, 16(4):630--637, 2023. doi:10.18240/ijo.2023.04.18.
+
+\bibitem{kharod2006written} B. V. Kharod, P. B. Johnson, H. A. Nesti, D. J. Rhee. Effect of written instructions on accuracy of self-reporting medication regimen in glaucoma patients. \emph{Journal of Glaucoma}, 15(3):244--247, 2006. doi:10.1097/01.ijg.0000212213.18018.8f.
+
+\bibitem{bacon2016emr} T. S. Bacon, K. C. Fan, M. A. Desai. Electronic medical record and glaucoma medications: connecting the medication reconciliation with adherence. \emph{Clinical Ophthalmology}, 10:221--225, 2016. doi:10.2147/OPTH.S92785.
+
+\bibitem{epitropoulos2015osmolarity} A. T. Epitropoulos, C. Matossian, G. J. Berdy, R. P. Malhotra, R. Potvin. Effect of tear osmolarity on repeatability of keratometry for cataract surgery planning. \emph{Journal of Cataract and Refractive Surgery}, 41(8):1672--1677, 2015. doi:10.1016/j.jcrs.2015.01.016.
+
+\bibitem{biela2023dryeye} K. Biela, M. Winiarczyk, D. Borowicz, J. Mackiewicz. Dry eye disease as a cause of refractive errors after cataract surgery: a systematic review. \emph{Clinical Ophthalmology}, 17:1629--1638, 2023. doi:10.2147/OPTH.S406530.
+
+\bibitem{liu2024lost} N. F. Liu, K. Lin, J. Hewitt, A. Paranjape, M. Bevilacqua, F. Petroni, P. Liang. Lost in the middle: how language models use long contexts. \emph{Transactions of the Association for Computational Linguistics}, 12:157--173, 2024. doi:10.1162/tacl\_a\_00638.
+
+\bibitem{veseli2025positional} B. Veseli, J. Chibane, M. Toneva, A. Koller. Positional biases shift as inputs approach context window limits. Conference on Language Modeling (COLM), 2025. arXiv:2508.07479.
+
+\bibitem{zhang2026positional} C. Zhang, H. Cui, X. Huang, J. Sang. Positional failures in long-context LLMs: a blind spot in reasoning benchmarks. arXiv:2605.23170, 2026.
+
+\bibitem{fan2025medodyssey} Y. Fan, H. Sun, K. Xue, X. Zhang, S. Zhang, T. Ruan. MedOdyssey: a medical domain benchmark for long context evaluation up to 200K tokens. In \emph{Findings of the Association for Computational Linguistics: NAACL 2025}, pages 32--56, 2025. doi:10.18653/v1/2025.findings-naacl.3.
+
+\bibitem{adams2025longhealth} L. Adams, F. Busch, T. Han, J.-B. Excoffier, M. Ortala, A. L\"oser, H. J. W. L. Aerts, J. N. Kather, D. Truhn, K. Bressem. LongHealth: a question answering benchmark with long clinical documents. \emph{Journal of Healthcare Informatics Research}, 9:280--296, 2025. doi:10.1007/s41666-025-00204-w.
+
+\bibitem{parikh2020confusions} R. Parikh, V. Palmer, A. Kumar, J. W. Simon. Surgical confusions in ophthalmology: description, analysis, and prevention of errors from 2006 through 2017. \emph{Ophthalmology}, 127(3):296--302, 2020. doi:10.1016/j.ophtha.2019.07.013.
+
+\bibitem{kreso2025errors} A. Kreso et al. Can open-source large language models detect medical errors in real-world ophthalmology reports? \emph{AI}, 6(11):297, 2025. doi:10.3390/ai6110297.
+
+\bibitem{gao2024insights} M. Gao, T. Lu, K. Yu, A. Byerly, D. Khashabi. Insights into LLM long-context failures: when transformers know but don't tell. In \emph{Findings of the Association for Computational Linguistics: EMNLP 2024}, pages 7611--7625, 2024. doi:10.18653/v1/2024.findings-emnlp.447.
+
+\bibitem{hong2025contextrot} K. Hong, A. Troynikov, J. Huber. Context rot: how increasing input tokens impacts LLM performance. Chroma technical report, 14 July 2025. \url{https://research.trychroma.com/context-rot}.
+
+\bibitem{modarressi2025nolima} A. Modarressi, H. Deilamsalehy, F. Dernoncourt, T. Bui, R. A. Rossi, S. Yoon, H. Sch\"utze. NoLiMa: long-context evaluation beyond literal matching. In \emph{Proceedings of the 42nd International Conference on Machine Learning}, PMLR 267:44554--44570, 2025. arXiv:2502.05167.
+
+\bibitem{basu2026inhibitory} S. Basu. Inhibitory attention for clinical long-context reasoning: characterizing and mitigating lost-in-the-middle effects in EHR processing. arXiv:2608.20348, 2026.
+
+\bibitem{zhang2026medlocomo} Z. Zhang, Z. Wang, K. Ding. MedLoCoMo: a long-context multi-session medical dialogue benchmark for large language models. arXiv:2607.22566, 2026.
+
+\bibitem{akinrele2026horizons} T. Akinrele, N. Amiri Golilarz, S. Neupane, S. Mittal, S. Rahimi. Can LLMs reason over long horizons? An empirical evaluation of context strategies for longitudinal clinical reasoning. arXiv:2610.00562, 2026.
+
+\bibitem{wang2026clintracebench} H. Wang, Z. Zhao, Y. Zhao. ClinTraceBench: source-verifiable longitudinal clinical reasoning over EHR-derived dialogues. In \emph{Findings of the Association for Computational Linguistics: EMNLP 2026}, pages 31524--31549, 2026. arXiv:2609.01111.
+
+\bibitem{yang2026medmtbench} L. Yang, Y. Yang, X. Wang, C. Liu, H. Yang. MedMT-Bench: can LLMs memorize and understand long multi-turn conversations in medical scenarios? arXiv:2603.23519, 2026.
+
+\bibitem{srinivasan2025belo} S. Srinivasan et al. BEnchmarking LLMs for Ophthalmology (BELO) for ophthalmological knowledge and reasoning. arXiv:2507.15717, 2025.
+
+\bibitem{antaki2025gpt5} F. Antaki et al. Performance of GPT-5 frontier models in ophthalmology question answering. arXiv:2508.09956, 2025.
+
+\bibitem{zhou2025ophthbench} C. Zhou, J. Wang, J. Qin, Y. Wang, L. Sun, W. Dai. OphthBench: a comprehensive benchmark for evaluating large language models in Chinese ophthalmology. arXiv:2502.01243, 2025.
+
+\bibitem{qin2026lmod} Z. Qin et al. LMOD+: a comprehensive multimodal dataset and benchmark for developing and evaluating multimodal large language models in ophthalmology. arXiv:2509.25620, 2025.
+
+\bibitem{shen2017trifocal} Z. Shen, Y. Lin, Y. Zhu, X. Liu, J. Yan, K. Yao. Clinical comparison of patient outcomes following implantation of trifocal or bifocal intraocular lenses: a systematic review and meta-analysis. \emph{Scientific Reports}, 7:45337, 2017. doi:10.1038/srep45337.
+
+\bibitem{desilva2016multifocal} S. R. de Silva, J. R. Evans, V. Kirthi, M. Ziaei, M. Leyland. Multifocal versus monofocal intraocular lenses after cataract extraction. \emph{Cochrane Database of Systematic Reviews}, 12:CD003169, 2016. doi:10.1002/14651858.CD003169.pub4.
+
+\bibitem{bragamele2014multifocal} R. Braga-Mele, D. Chang, S. Dewey, G. Foster, B. A. Henderson, W. Hill, R. Hoffman, B. Little, N. Mamalis, T. Oetting, D. Serafano, A. Talley-Rostov, A. Vasavada, S. Yoo; ASCRS Cataract Clinical Committee. Multifocal intraocular lenses: relative indications and contraindications for implantation. \emph{Journal of Cataract and Refractive Surgery}, 40(2):313--322, 2014. doi:10.1016/j.jcrs.2013.12.011.
+
+\bibitem{goto2021topography} S. Goto, N. Maeda. Corneal topography for intraocular lens selection in refractive cataract surgery. \emph{Ophthalmology}, 128(11):e142--e152, 2021. doi:10.1016/j.ophtha.2020.11.016.
+
+\bibitem{chang2014cscr} D. H. Chang, G. O. Waring IV. The subject-fixated coaxially sighted corneal light reflex: a clinical marker for centration of refractive treatments and devices. \emph{American Journal of Ophthalmology}, 158(5):863--874, 2014. doi:10.1016/j.ajo.2014.06.028.
+
+\bibitem{shouchane2023chordmu} K. Shouchane-Blum, O. Reitblat, J. Dadon, I. Bahar, R. Sella. Evaluating changes in apparent chord mu after pharmacological pupil dilatation. \emph{Ophthalmic Research}, 66(1):921--927, 2023. doi:10.1159/000530905.
+
+\bibitem{wallerstein2023kappa} A. Wallerstein, C. Ridgway, D. Gatinel, G. Debellemani\`ere, M. Mimouni, D. Albert, M. Cohen, J. Lloyd, M. Gauvin. Angle kappa influence on multifocal IOL outcomes. \emph{Journal of Refractive Surgery}, 39(12):840--849, 2023. doi:10.3928/1081597X-20231101-01.
+
+\bibitem{kohnen2026kappa} T. Kohnen, V. Ramasubramanian, R. Suryakumar. A review of angle kappa and multifocal intraocular lenses and their effect on visual outcomes. \emph{Acta Ophthalmologica}, 104(2):e122--e138, 2026. doi:10.1111/aos.17561.
+
+\bibitem{park2026satisfaction} C. Y. Park. Factors affecting postoperative satisfaction after presbyopia-correcting intraocular lens. \emph{Journal of Clinical Medicine}, 15(1):336, 2026. doi:10.3390/jcm15010336.
+
+\bibitem{grzybowski2020retinal} A. Grzybowski, P. Kanclerz, R. Tuuminen. Multifocal intraocular lenses and retinal diseases. \emph{Graefe's Archive for Clinical and Experimental Ophthalmology}, 258(4):805--813, 2020. doi:10.1007/s00417-020-04603-0.
+
+\bibitem{ollama2026types} Ollama. Request types of the API (\texttt{api/types.go}, options \texttt{truncate} and \texttt{shift}) and their defaults (\texttt{server/routes.go}). \url{https://github.com/ollama/ollama}, main branch, accessed 1 December 2026.
+
+\bibitem{ollama2026issue} Ollama issue 14259. Chat history and embedding truncation happens silently with no user-visible indication. \url{https://github.com/ollama/ollama/issues/14259}, opened 14 February 2026, accessed 1 December 2026.
+
+\end{thebibliography}
