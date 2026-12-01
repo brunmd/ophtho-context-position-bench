@@ -28,6 +28,7 @@ All data are synthetic. No patient information is involved. Nothing here is clin
 | `scripts/check_comments_only.py` | Verifies that an edit touched only comments and docstrings (syntax-tree comparison) |
 | `scripts/make_arxiv.sh`, `scripts/make_metadata.py` | Build the arXiv source package and the submission metadata |
 | `resultados/*.jsonl` | Raw responses of every call, including runs that were stopped and are not analysed in the paper |
+| `PREREG_qwen38.md` | Plan and amendment for the second local model, committed before that run |
 | `tests/` | 25 unit tests, including hash tests that pin the prompts of the reported runs |
 | `paper/` | LaTeX source, generated fragments, figures, `build.sh` |
 

@@ -1,14 +1,17 @@
-\begin{tabular}{@{}lllcccccll@{}}
+\begin{tabular}{@{}lllccccclll@{}}
 \toprule
- & & & \multicolumn{5}{c}{Position of the decisive block} & & \\
+ & & & \multicolumn{5}{c}{Position of the decisive block} & & & 95\% against 5\% \\
 \cmidrule(lr){4-8}
-Model & Seeds & Question & 5\% & 25\% & 50\% & 75\% & 95\% & Total & $p_Q$ \\
+Model & Seeds & Question & 5\% & 25\% & 50\% & 75\% & 95\% & Total & $p_Q$ & within case ($p$) \\
 \midrule
-Qwen3.6-35B-A3B & 1--10 (first run) & start & 2/10 & 7/10 & 5/10 & 9/10 & 10/10 & 33/50 & $<$0.001 \\
-Qwen3.6-35B-A3B & 11--20 (replication) & start & 4/10 & 7/10 & 7/10 & 5/10 & 10/10 & 33/50 & 0.03 \\
-Qwen3.6-35B-A3B & 1--20 & start & 6/20 & 14/20 & 12/20 & 14/20 & 20/20 & 66/100 & $<$0.001 \\
-Qwen3.6-35B-A3B & 1--10 (first run) & end & 8/10 & 4/10 & 5/10 & 8/10 & 6/10 & 31/50 & 0.14 \\
-Qwen3.6-35B-A3B & 11--20 (replication) & end & 7/10 & 7/10 & 7/10 & 8/10 & 8/10 & 37/50 & 1.00 \\
-Qwen3.6-35B-A3B & 1--20 & end & 15/20 & 11/20 & 12/20 & 16/20 & 14/20 & 68/100 & 0.25 \\
+Qwen3.6-35B-A3B & 1--10 (first run) & start & 2/10 & 7/10 & 5/10 & 9/10 & 10/10 & 33/50 & $<$0.001 & 8 / 0 (0.008) \\
+Qwen3.6-35B-A3B & 11--20 (replication) & start & 4/10 & 7/10 & 7/10 & 5/10 & 10/10 & 33/50 & 0.03 & 6 / 0 (0.031) \\
+Qwen3.6-35B-A3B & 1--20 & start & 6/20 & 14/20 & 12/20 & 14/20 & 20/20 & 66/100 & $<$0.001 & 14 / 0 ($<$0.001) \\
+Qwen3.6-35B-A3B & 1--10 (first run) & end & 8/10 & 4/10 & 5/10 & 8/10 & 6/10 & 31/50 & 0.14 & 0 / 2 (0.500) \\
+Qwen3.6-35B-A3B & 11--20 (replication) & end & 7/10 & 7/10 & 7/10 & 8/10 & 8/10 & 37/50 & 1.00 & 1 / 0 (1.000) \\
+Qwen3.6-35B-A3B & 1--20 & end & 15/20 & 11/20 & 12/20 & 16/20 & 14/20 & 68/100 & 0.25 & 1 / 2 (1.000) \\
+\midrule
+Qwen3.8-27B & 1--20 & start & 20/20 & -- & -- & -- & 20/20 & 40/40 & -- & 0 / 0 (1.000) \\
+Qwen3.8-27B & 15 cases & end & 12/15 & -- & -- & -- & 14/15 & 26/30 & -- & 2 / 0 (0.500) \\
 \bottomrule
 \end{tabular}

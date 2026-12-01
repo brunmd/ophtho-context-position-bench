@@ -133,25 +133,27 @@ def main() -> None:
     loc_all = [r for r in rows if r["engine"] == "ollama"]
     num: dict[str, str] = {}
 
-    # Second local model, pre-specified in PREREG_qwen38.md. Read only when all 200 calls exist.
+    # Second local model, pre-specified in PREREG_qwen38.md (amendment 1: positions 5% and 95% only).
+    # Read only when the primary comparison is complete (20 cases, question at the start).
     qpath = RES / "qwen38_explicita.jsonl"
     qraw = [json.loads(x) for x in qpath.read_text().splitlines() if x.strip()] if qpath.exists() else []
-    q_done = len(qraw) == 200
+    for r in qraw:
+        assert r["model"] == Q38 and r["densidade"] == "explicita" and r["params"].get("truncate") is False
+    q_flag = [r for r in qraw if r["truncation_suspect"]]
+    q_ok = [r for r in qraw if not r["truncation_suspect"]]
+
+    def edge_pairs(qmode):
+        """Cases with both edge positions for one question placement: {seed: {0.05: row, 0.95: row}}."""
+        d = defaultdict(dict)
+        for r in q_ok:
+            if r["qmode"] == qmode and r["p"] in (0.05, 0.95):
+                d[r["seed"]][r["p"]] = r
+        return {s_: v for s_, v in d.items() if len(v) == 2}
+    q_start, q_end = edge_pairs("inicio"), edge_pairs("fim")
+    q_ready = len(q_start) == 20
     num["qeCallsDone"] = str(len(qraw))
-    if q_done:
-        for r in qraw:
-            r.setdefault("cenario", "colirio"); r.setdefault("engine", "ollama"); r["think"] = "off"
-            assert r["model"] == Q38 and r["densidade"] == "explicita" and r["params"].get("truncate") is False
-        flagged = [r for r in qraw if r["truncation_suspect"]]
-        keep = [r for r in qraw if not r["truncation_suspect"]]
-        # a case that lost one of its five positions is dropped from that question placement (pre-specified)
-        full = Counter((r["qmode"], r["seed"]) for r in keep)
-        dropped = sorted({(q, s_) for (q, s_), n in full.items() if n < 5})
-        keep = [r for r in keep if full[(r["qmode"], r["seed"])] == 5]
-        loc_all += keep
-        num.update(qeFlagged=str(len(flagged)), qeDroppedCases=str(len(dropped)))
-    else:
-        print(f"second-model run: {len(qraw)} of 200 calls done; not read")
+    if not q_ready:
+        print(f"second-model run: primary comparison has {len(q_start)} of 20 cases; not read")
 
     # ================= commercial models =================
     assert {cell_key(r) for r in api} <= set(API_COLS)
@@ -278,6 +280,14 @@ def main() -> None:
                  + " & ".join(kn([r for r in rs if r["p"] == p]) for p in POSITIONS)
                  + f" & {kn(rs)} ({ci(rs)}) & {kn(rs, ok_lenient) if k[1:3] == ('colirio', 'alta') else '--'} & "
                  + ("--" if qp[k] is None else "$<$0.001" if qp[k] < 0.001 else f"{qp[k]:.2f}") + r" \\")
+    if q_ready:
+        for q, pairs in (("inicio", q_start), ("fim", q_end)):
+            if not pairs:
+                continue
+            n = len(pairs)
+            rs2 = [r for v in pairs.values() for r in v.values()]
+            L.append(f"{MODEL[Q38]} & G-explicit & 32K, {QM[q]} & {sum(ok(v[0.05]) for v in pairs.values())}/{n} & -- & -- & -- & "
+                     f"{sum(ok(v[0.95]) for v in pairs.values())}/{n} & {kn(rs2)} ({ci(rs2)}) & -- & -- \\\\")
     L += [r"\bottomrule", r"\end{tabular}"]
     tex("tab_local.tex", L)
 
@@ -319,8 +329,7 @@ def main() -> None:
                     f"better{tag}": str(better), f"ps{tag}": fmt_p(ps), f"cases{tag}": str(n)})
     for tag, k in {"DispEnd": (Q36, "colirio", "alta", 32000, "fim"), "DispStart": (Q36, "colirio", "alta", 32000, "inicio"),
                    "ExplEnd": (Q36, "colirio", "explicita", 32000, "fim"), "ExplStart": (Q36, "colirio", "explicita", 32000, "inicio"),
-                   "CatStd": (Q36, "catarata", "alta", 32000, "fim"), "QeExpl": (Q38, "colirio", "explicita", 32000, "fim"),
-                   "QeExplStart": (Q38, "colirio", "explicita", 32000, "inicio")}.items():
+                   "CatStd": (Q36, "catarata", "alta", 32000, "fim")}.items():
         rs = lb.get(k, [])
         num[f"k{tag}"], num[f"n{tag}"] = str(sum(map(ok, rs))), str(len(rs))
         num[f"pct{tag}"] = f"{100 * sum(map(ok, rs)) / len(rs):.0f}" if rs else "n/a"
@@ -331,21 +340,33 @@ def main() -> None:
     pcts = [int(num[f"pct{t}"]) for t in ("DispEnd", "DispStart", "ExplEnd", "ExplStart") if num[f"pct{t}"] != "n/a"]
     num.update(pctLocalMin=str(min(pcts)), pctLocalMax=str(max(pcts)))
 
-    qs, qe = get(Q38, "colirio", "explicita", 32000, "inicio"), get(Q38, "colirio", "explicita", 32000, "fim")
-    if qs and qe:
-        bycase = defaultdict(dict)
-        for r in qs:
-            bycase[r["seed"]][r["p"]] = ok(r)
-        better = sum(d[0.95] and not d[0.05] for d in bycase.values())
-        worse = sum(d[0.05] and not d[0.95] for d in bycase.values())
-        ec_s = Counter(r["category"] for r in qs if not ok(r))
-        ec_e = Counter(r["category"] for r in qe if not ok(r))
+    if q_ready:
+        def edge_stats(pairs):
+            better = sum(ok(v[0.95]) and not ok(v[0.05]) for v in pairs.values())
+            worse = sum(ok(v[0.05]) and not ok(v[0.95]) for v in pairs.values())
+            return better, worse, binom_two_sided(better, worse)
+        b1, w1, p1 = edge_stats(q_start)
+        srows = [r for v in q_start.values() for r in v.values()]
+        ec_s = Counter(r["category"] for r in srows if not ok(r))
         later = lambda ec: ec["after_date"] + ec["disp_after_date"]
-        num.update(qePrimBetter=str(better), qePrimWorse=str(worse), qePrimP=fmt_p(binom_two_sided(better, worse)), qePrimCases=str(len(bycase)),
-                   qeLow=str(sum(ok(r) for r in qs if r["p"] == 0.05)), qeHigh=str(sum(ok(r) for r in qs if r["p"] == 0.95)),
+        num.update(qePrimBetter=str(b1), qePrimWorse=str(w1), qePrimP=fmt_p(p1), qePrimCases=str(len(q_start)),
+                   qeLow=str(sum(ok(v[0.05]) for v in q_start.values())), qeHigh=str(sum(ok(v[0.95]) for v in q_start.values())),
                    qeStartErr=str(sum(ec_s.values())), qeStartLater=str(later(ec_s)), qeStartPrev=str(ec_s["previous_right"]),
-                   qeEndErr=str(sum(ec_e.values())), qeEndLater=str(later(ec_e)), qeEndPrev=str(ec_e["previous_right"]),
-                   qeLatErr=str(sum(ec[c] for ec in (ec_s, ec_e) for c in ("wrong_eye", "disp_wrong_eye"))))
+                   qeStartLowErr=str(sum(not ok(v[0.05]) for v in q_start.values())),
+                   qeStartLowLater=str(sum(v[0.05]["category"] in ("after_date", "disp_after_date") for v in q_start.values())),
+                   qeFlagged=str(len(q_flag)),
+                   qeNotAnalysed=str(sum(1 for r in qraw if r["p"] not in (0.05, 0.95))),
+                   qeEndCases=str(len(q_end)), qeEndCalls=str(2 * len(q_end)))
+        if q_end:
+            b2, w2, p2 = edge_stats(q_end)
+            erows = [r for v in q_end.values() for r in v.values()]
+            ec_e = Counter(r["category"] for r in erows if not ok(r))
+            num.update(qeEndBetter=str(b2), qeEndWorse=str(w2), qeEndP=fmt_p(p2),
+                       qeEndLow=str(sum(ok(v[0.05]) for v in q_end.values())), qeEndHigh=str(sum(ok(v[0.95]) for v in q_end.values())),
+                       qeEndErr=str(sum(ec_e.values())), qeEndLater=str(later(ec_e)), qeEndPrev=str(ec_e["previous_right"]))
+        if not q_end:
+            num.update({k: "n/a" for k in ("qeEndBetter", "qeEndWorse", "qeEndP", "qeEndLow", "qeEndHigh", "qeEndErr", "qeEndLater", "qeEndPrev")})
+        num["qeLatErr"] = str(sum(r["category"] in ("wrong_eye", "disp_wrong_eye") for v in list(q_start.values()) + list(q_end.values()) for r in v.values()))
 
     # ---- error types (glaucoma), and the look-alike pair
     L = [r"\begin{tabular}{@{}lllr@{}}", r"\toprule", r"Model & Condition & Wrong answer classified as & Errors / calls \\", r"\midrule"]
@@ -390,9 +411,16 @@ def main() -> None:
 
     rpath = RES / "replicacao_explicita.jsonl"
     rrows = [json.loads(x) for x in rpath.read_text().splitlines()] if rpath.exists() else []
-    L = [r"\begin{tabular}{@{}lllcccccll@{}}", r"\toprule",
-         r" & & & \multicolumn{5}{c}{Position of the decisive block} & & \\", r"\cmidrule(lr){4-8}",
-         r"Model & Seeds & Question & 5\% & 25\% & 50\% & 75\% & 95\% & Total & $p_Q$ \\", r"\midrule"]
+    def edge_cell(pairs) -> str:
+        """Cases right at 95% and wrong at 5%, cases with the reverse, exact sign-test p."""
+        better = sum(a95 and not a05 for a05, a95 in pairs)
+        worse = sum(a05 and not a95 for a05, a95 in pairs)
+        pv = binom_two_sided(better, worse)
+        return f"{better} / {worse} ({'$<$0.001' if pv < 0.001 else f'{pv:.3f}'})"
+
+    L = [r"\begin{tabular}{@{}lllccccclll@{}}", r"\toprule",
+         r" & & & \multicolumn{5}{c}{Position of the decisive block} & & & 95\% against 5\% \\", r"\cmidrule(lr){4-8}",
+         r"Model & Seeds & Question & 5\% & 25\% & 50\% & 75\% & 95\% & Total & $p_Q$ & within case ($p$) \\", r"\midrule"]
     for q in ("inicio", "fim"):
         first = get(Q36, "colirio", "explicita", 32000, q)
         new = [r for r in rrows if r["qmode"] == q]
@@ -404,18 +432,24 @@ def main() -> None:
             _, mat = matrix(rs)
             pq = cochran_q(mat)
             pqs = "<0.001" if pq < 0.001 else f"={pq:.2f}"
+            bc = defaultdict(dict)
+            for r in rs:
+                bc[r["seed"]][r["p"]] = ok(r)
             L.append(f"{MODEL[Q36]} & {label} & {QM[q]} & " + " & ".join(kn([r for r in rs if r["p"] == p]) for p in POSITIONS)
-                     + f" & {kn(rs)} & {'$<$0.001' if pq < 0.001 else f'{pq:.2f}'} \\\\")
+                     + f" & {kn(rs)} & {'$<$0.001' if pq < 0.001 else f'{pq:.2f}'} & {edge_cell([(d[0.05], d[0.95]) for d in bc.values()])} \\\\")
             num[f"k{key}{tag}"], num[f"n{key}{tag}"], num[f"pq{key}{tag}"] = str(sum(map(ok, rs))), str(len(rs)), pqs
             num[f"pos{key}{tag}"] = ", ".join(str(sum(ok(r) for r in rs if r["p"] == p)) for p in POSITIONS[:4]) + f" and {sum(ok(r) for r in rs if r['p'] == 0.95)}"
-    for q in ("inicio", "fim"):
-        rs = get(Q38, "colirio", "explicita", 32000, q)
-        if rs:
-            _, mat = matrix(rs)
-            pq = cochran_q(mat)
-            nseeds = len({r["seed"] for r in rs})
-            L.append(f"{MODEL[Q38]} & 1--{nseeds} (pre-specified) & {QM[q]} & " + " & ".join(kn([r for r in rs if r["p"] == p]) for p in POSITIONS)
-                     + f" & {kn(rs)} & {'$<$0.001' if pq < 0.001 else f'{pq:.2f}'} \\\\")
+    if q_ready:
+        L.append(r"\midrule")
+        for q, pairs in (("inicio", q_start), ("fim", q_end)):
+            if not pairs:
+                continue
+            n = len(pairs)
+            lo, hi = sum(ok(v[0.05]) for v in pairs.values()), sum(ok(v[0.95]) for v in pairs.values())
+            seeds = sorted(pairs)
+            label = f"{seeds[0]}--{seeds[-1]}" if seeds == list(range(seeds[0], seeds[-1] + 1)) else f"{n} cases"
+            L.append(f"{MODEL[Q38]} & {label} & {QM[q]} & {lo}/{n} & -- & -- & -- & {hi}/{n} & {lo + hi}/{2 * n} & -- & "
+                     + edge_cell([(ok(v[0.05]), ok(v[0.95])) for v in pairs.values()]) + r" \\")
     L += [r"\bottomrule", r"\end{tabular}"]
     tex("tab_repl.tex", L)
     num["replCalls"] = str(len(rrows))
@@ -535,6 +569,10 @@ def main() -> None:
          r"Model & Condition & 4K history, block in the middle & 32K history, five positions & Prompt tokens (4K) \\", r"\midrule"]
     for (m, scen, dens), rs in sorted(cg.items(), key=lambda kv: (list(MODEL).index(kv[0][0]), list(COND).index((kv[0][1], kv[0][2])))):
         long_rs = get(m, scen, dens, 32000, "fim")
+        if m == Q38:
+            if not q_ready:
+                continue
+            long_rs = [r for v in q_end.values() for r in v.values()]
         L.append(f"{MODEL[m]} & {COND[(scen, dens)]}, question at end & {kn(rs)} & {kn(long_rs)} & "
                  f"{min(r['prompt_tokens'] for r in rs):,}--{max(r['prompt_tokens'] for r in rs):,} \\\\")
         tag = {"colirio": "Glauc", "catarata": "Cat"}[scen] + {"alta": "", "explicita": "Expl"}[dens] + ("B" if m == Q38 else "")
@@ -571,6 +609,8 @@ def main() -> None:
         if k[1] == "colirio":
             g[(k[0], k[3])] += v
     g[(Q36, 32000)] += rrows          # the replication (seeds 11 to 20) is kept in its own file
+    if q_ready:                       # analysed calls of the pre-specified second-model run
+        g[(Q38, 32000)] += [r for pairs in (q_start, q_end) for v in pairs.values() for r in v.values()]
     for (m, t), rs in sorted(g.items(), key=lambda x: (list(MODEL).index(x[0][0]), x[0][1])):
         L.append(f"{MODEL[m]} & {t // 1000}K & {len(rs)} & {round(sum(r['prompt_tokens'] for r in rs) / len(rs)):,} & "
                  f"{rs[0]['params']['num_ctx']:,} & {round(sum(r['prefill_tok_s'] for r in rs) / len(rs)):,} \\\\")
@@ -629,9 +669,9 @@ def main() -> None:
     assert len(names) == len(set(names)), [n for n in names if names.count(n) > 1]
     tex("numbers.tex", [f"\\newcommand{{\\{macro(k)}}}{{{v}}}" for k, v in sorted(num.items())])
     figures(lb)
-    two = {MODEL[Q36]: {q: get(Q36, "colirio", "explicita", 32000, q) + [r for r in rrows if r["qmode"] == q] for q in ("inicio", "fim")},
-           MODEL[Q38]: {q: get(Q38, "colirio", "explicita", 32000, q) for q in ("inicio", "fim")}}
-    if all(two[MODEL[Q38]].values()):
+    if q_ready:
+        two = {MODEL[Q36]: {q: get(Q36, "colirio", "explicita", 32000, q) + [r for r in rrows if r["qmode"] == q] for q in ("inicio", "fim")},
+               MODEL[Q38]: {"inicio": [r for v in q_start.values() for r in v.values()], "fim": [r for v in q_end.values() for r in v.values()]}}
         figure_two_models(two)
     print(f"{len(num)} macros; tables and figures written")
 
@@ -685,11 +725,14 @@ def figure_two_models(two: dict) -> None:
             xs, ys, lo, hi = [], [], [], []
             for p in POSITIONS:
                 v = [r for r in rs if r["p"] == p]
+                if not v:
+                    continue
                 k = sum(map(ok, v)); a, b = wilson(k, len(v))
                 xs.append(100 * p + 1.2 * (i - 0.5)); ys.append(100 * k / len(v))
                 lo.append(max(0, 100 * (k / len(v) - a))); hi.append(max(0, 100 * (b - k / len(v))))
-            ax.errorbar(xs, ys, yerr=[lo, hi], marker=mk, ms=3.5, lw=1.1, capsize=2, color=col, ls=ls, label=lab)
-        ax.set_title(f"{name} ({len({r['seed'] for r in arms['inicio']})} cases)", fontsize=8.5)
+            # a line is drawn only when all five positions were run
+            ax.errorbar(xs, ys, yerr=[lo, hi], marker=mk, ms=3.5, lw=1.1, capsize=2, color=col, ls=ls if len(xs) == 5 else "none", label=lab)
+        ax.set_title(f"{name}", fontsize=8.5)
         ax.set_xticks([5, 25, 50, 75, 95]); ax.set_ylim(0, 104); ax.set_xlabel("Position of the decisive block (% of the history)")
     axes[0].set_ylabel("Correct answers (%)")
     handles, labels = axes[0].get_legend_handles_labels()
