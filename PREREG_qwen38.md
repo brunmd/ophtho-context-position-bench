@@ -72,3 +72,25 @@ with that disclosure, not as blind.
 ## Deviations
 
 Any deviation from this file will be listed in the paper.
+
+## Amendment 1 (1 December 2026, 14:50 UTC-3), written before any outcome of this run was inspected
+
+The author set 16:30 as the deadline for the paper. At the measured speed (81 to 103 s per call)
+the 200 pre-specified calls cannot be completed in time. When this amendment was written, 41 calls
+had been made and only their counts per cell had been looked at (30 of the 40 calls of the primary
+comparison; 11 calls at 25, 50 and 75% with the question at the start; none with the question at
+the end). No outcome and no accuracy had been displayed or inspected.
+
+Changes:
+
+1. The primary comparison is unchanged and is completed in full: question at the start, 95% against
+   5% within case, seeds 1 to 20, exact two-sided sign test. The wording rule is unchanged.
+2. The secondary analysis (Cochran's Q across five positions, for both question placements) is
+   dropped, because the runs at 25, 50 and 75% and the full question-at-the-end arm cannot be
+   completed. In its place, the same within-case comparison of 95% against 5% is run with the
+   question at the end, on seeds 1 to 10 first and on seeds 11 to 20 if time allows. It is reported
+   with the number of cases actually completed, as a secondary, descriptive comparison.
+3. The 4K control is unchanged (20 seeds, block in the middle, question at the end).
+4. The 11 calls already made at 25, 50 and 75% stay in the data file and are not analysed.
+5. Calls still running at 16:00 are stopped. Cases without both positions are left out of the paired
+   comparison, and the number of cases is reported.
